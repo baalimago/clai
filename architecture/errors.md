@@ -461,6 +461,14 @@ error as its independent causes, without changing the error tree:
   its `Reason` and `Hint`); a misplaced global `-json` gets the hint of where
   the global flag goes. A vendor's missing API key is an
   `apikey.MissingError` whose remedy names the variable to set.
+- An error whose chain holds an `ErrorCode() string` (a `clai decide`
+  failure, `*decision.Error`) gives the `-json` `error` record a top-level
+  `code`, such as `invalid_document` or `request_failed`; the text form is
+  unchanged. The same error is an `internal.ExitCoder`, so decide exits 2 for a
+  failure before sending and 1 for a sent request that failed. Decide's HTTP
+  failures still go through `generic.ResponseError` with the vendor's decoder,
+  so they carry the `claierr` vocabulary under the code (see
+  [decide.md](./decide.md#exit-codes-and-errors)).
 
 ## What stays untyped
 

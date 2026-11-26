@@ -47,3 +47,12 @@ func TestExitStatus_setReplacesOnlySuccess(t *testing.T) {
 		t.Fatalf("Resolve(0)=%d Resolve(1)=%d Resolve(2)=%d", status.Resolve(0), status.Resolve(1), status.Resolve(2))
 	}
 }
+
+func TestExitCodeOf_readsTheChainElseOne(t *testing.T) {
+	if got := ExitCodeOf(fmt.Errorf("check: %w", codeErr(2))); got != 2 {
+		t.Fatalf("ExitCodeOf(wrapped 2) = %d", got)
+	}
+	if got := ExitCodeOf(errors.New("plain")); got != 1 {
+		t.Fatalf("ExitCodeOf(plain) = %d", got)
+	}
+}

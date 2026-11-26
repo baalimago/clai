@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/baalimago/clai/internal/apikey"
+	"github.com/baalimago/clai/internal/decision"
 	"github.com/baalimago/clai/internal/diag"
 	"github.com/baalimago/clai/internal/models"
 	"github.com/baalimago/clai/internal/text/generic"
@@ -37,11 +38,15 @@ const QuestionsFormatExample = `{
 var Default = Jev{
 	Model: "jev-latest",
 	URL:   SystemOneURL,
+	Price: &decision.Price{InputUSDPerToken: DecisionPricePerInputToken},
 }
 
 type Jev struct {
 	Model string `json:"model"`
 	URL   string `json:"url"`
+	// Price seeds the vendor config's price key, which the cost manager and
+	// clai decide read.
+	Price *decision.Price `json:"price,omitempty"`
 
 	apiKey         string
 	client         *http.Client

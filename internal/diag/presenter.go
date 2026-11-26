@@ -2,6 +2,7 @@ package diag
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"slices"
@@ -180,6 +181,13 @@ func levelColor(level diagnostic.Level) string {
 	}
 }
 
+// errorCoder is a failure that carries a stable code, such as a clai decide
+// failure (architecture/decide.md); the JSON error record carries it.
+type errorCoder interface {
+	error
+	ErrorCode() string
+}
+
 type jsonPresenter struct {
 	encoder  jsonl.Encoder
 	level    diagnostic.Level
@@ -208,10 +216,11 @@ func (p *jsonPresenter) ReportError(_ context.Context, err error) error {
 	for i, found := range causes {
 		values[i] = p.causeValue(found)
 	}
-	record := jsonl.Record{Type: "error", Fields: []slog.Attr{
-		slog.String("message", p.redactor.text(causeMessages(causes))),
-		slog.Any("causes", values),
-	}}
+	fields := []slog.Attr{slog.String("message", p.redactor.text(causeMessages(causes)))}
+	if coded, ok := errors.AsType[errorCoder](err); ok {
+		fields = append(fields, slog.String("code", coded.ErrorCode()))
+	}
+	record := jsonl.Record{Type: "error", Fields: append(fields, slog.Any("causes", values))}
 	if err := p.encoder.Encode(record); err != nil {
 		return Errorf("report error record: %w", err)
 	}

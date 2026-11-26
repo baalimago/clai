@@ -159,6 +159,28 @@ func TestGetAvailableModels(t *testing.T) {
 		}
 	})
 
+	t.Run("skips decide's configs", func(t *testing.T) {
+		dir := t.TempDir()
+		for _, name := range []string{"openai_gpt_gpt-6-luna.json", "openai_decision_gpt-6-luna.json", "google_decision_gemini-decision-1.json", "decisionConfig.json"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(`{}`), 0o644); err != nil {
+				t.Fatalf("WriteFile(%q): %v", name, err)
+			}
+		}
+		got, err := getAvailableModels(dir)
+		if err != nil || !reflect.DeepEqual(got, []string{"gpt-6-luna"}) {
+			t.Fatalf("getAvailableModels() = %v, %v; want only the chat model", got, err)
+		}
+		files, err := getConfigs(filepath.Join(dir, "*.json"), modeConfigNames())
+		if err != nil {
+			t.Fatalf("getConfigs: %v", err)
+		}
+		for _, f := range files {
+			if f.name == "decisionConfig.json" {
+				t.Fatal("the model files listing holds decisionConfig.json")
+			}
+		}
+	})
+
 	t.Run("skips files without vendor_family_version pattern", func(t *testing.T) {
 		dir := t.TempDir()
 		for _, name := range []string{"textConfig.json", "photoConfig.json", "skills.json"} {

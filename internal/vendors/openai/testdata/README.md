@@ -20,3 +20,6 @@ drain the openai account, so no live openai error body exists.
   nested `error` envelope with `insufficient_quota` as the *type* and
   `credit_balance_exhausted` as the *code*, unlike the two reconstructions
   above.
+- `decisions-reply.json` — a **live capture** (2026-11-26, `POST /v1/decisions`
+  with gpt-6-luna): one predicate, one choice and one score answer and their
+  usage. `internal/vendors/openai/decide_test.go` maps it.

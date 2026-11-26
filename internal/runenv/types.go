@@ -30,6 +30,7 @@ const (
 	SubsystemAudio                  = "audio"
 	SubsystemPhoto                  = "photo"
 	SubsystemVideo                  = "video"
+	SubsystemDecide                 = "decide"
 	SubsystemCloud                  = "cloud"
 	SubsystemCall                   = "call"
 	SubsystemChat                   = "chat"
@@ -103,6 +104,7 @@ func Subsystems() []Subsystem {
 		{SubsystemAudio, "recording and transcription"},
 		{SubsystemPhoto, "image generation"},
 		{SubsystemVideo, "video generation"},
+		{SubsystemDecide, "decision models: the model a decide run asks, and why"},
 		{SubsystemVerbose, "extra detail: saved chat paths, raw stream tokens"},
 		{SubsystemClaudifiedMsgs, "the messages as sent to Anthropic"},
 		{SubsystemVendorOpenAI, "requests to and responses from OpenAI"},

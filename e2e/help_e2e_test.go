@@ -24,7 +24,7 @@ func Test_goldenFile_usage_on_no_args(t *testing.T) {
 	testboil.FailTestIfDiff(t, gotStatusCode, 1)
 	testboil.AssertStringContains(t, gotStdout, "Usage:")
 	for _, command := range []string{
-		"query|q", "chat|c", "photo|p", "video|v", "audio|a",
+		"query|q", "chat|c", "photo|p", "video|v", "audio|a", "decide|d",
 		"version", "replay|re", "dir-replay|dre",
 		"tools|t", "skills", "completion", "config", "man",
 	} {

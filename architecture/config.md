@@ -44,6 +44,14 @@ Stored at:
 - `<config>/photoConfig.json`
 - `<config>/videoConfig.json`
 
+`clai decide` has a mode config of its own, `<config>/decisionConfig.json`:
+its default `model`, the compose-time `ladder` walked for that default only,
+and its `known-models`. Unlike the three above it is **per machine**: the
+command loads it itself (`decidecmd.loadConfig`), not the united migration;
+`clai cloud` does not sync it; and `clai config list|schema|validate` do not
+cover it. `clai config edit` shows it under general config. It is upgraded in
+place like the others. See [decide.md](./decide.md).
+
 They contain settings that are broadly applicable to that “mode” (text vs image vs video). For text this includes:
 
 - chosen model
@@ -242,6 +250,19 @@ writes go through `utils.WriteFileAtomic` (temp file plus rename), because
 several queriers of one model can be built concurrently in one process
 (`chat summarize -workers N`, the in-flight summarizer) and a reader must
 never see a torn file (worklog 2026-09-09-conversation-summaries, D31).
+
+The `price` key (`input_usd_per_token`, `input_cached_usd_per_token`,
+`output_usd_per_token`) is the one place a price is configured. Jev's default
+vendor config (`jev.Default`) seeds Jev's documented price, $0.042 per million
+input tokens, so `typesafe_jev_<model>.json` carries it from its first write.
+`clai decide` reads the same key from the vendor config of the model it asked
+and multiplies it by the reply's usage; an absent or all-zero price leaves
+`cost_usd` null. Decision models other than Jev have their own files,
+`google_decision_<model>.json`, `openai_decision_<model>.json` and
+`openrouter_decision_<slug>.json`, seeded with a price only when the
+provider's pricing page confirms it, and decide adds a missing default `url`
+or `price` to an existing file without touching its other keys (see
+[decide.md](./decide.md#prices)).
 
 When the catalog answers but has no price for the model (Jev, a local
 model), the cost manager stamps `price_unavailable_at` in the same file and

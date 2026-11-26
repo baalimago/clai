@@ -251,6 +251,11 @@ outcome.
 - **`clai chat summarize`** already has a two-step model ladder (`summary-model`
   then `model`), which is a different mechanism: it degrades to a weaker task,
   not to another vendor.
+- **`clai decide`** has its own `ladder` in `decisionConfig.json`, walked only
+  for the config's default model, at compose time, on a missing key or an
+  unroutable entry; a model named with `-dm` never falls back. The retry walk
+  falls back after a request failed, which would mix one run's probability
+  scales across vendors ([decide.md](./decide.md#routing-the-default-model-and-the-ladder)).
 
 ## Implementation map
 

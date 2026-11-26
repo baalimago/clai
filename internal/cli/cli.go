@@ -25,6 +25,9 @@ import (
 	"github.com/baalimago/clai/internal/cloud/sync"
 	"github.com/baalimago/clai/internal/confdir"
 	"github.com/baalimago/clai/internal/debugflags"
+	"github.com/baalimago/clai/internal/decision"
+	"github.com/baalimago/clai/internal/decision/decidecmd"
+	decisionroute "github.com/baalimago/clai/internal/decision/route"
 	"github.com/baalimago/clai/internal/diag"
 	"github.com/baalimago/clai/internal/imagegen"
 	"github.com/baalimago/clai/internal/imagegen/route"
@@ -140,6 +143,8 @@ type Deps struct {
 	// Version is the build version the man page documents; nil is
 	// version.Resolve.
 	Version func() (string, error)
+	// DecisionRoutes are clai decide's vendor families (decision/route).
+	DecisionRoutes []decision.Route
 }
 
 func (d Deps) version() (string, error) {
@@ -167,6 +172,7 @@ func DefaultDeps() Deps {
 		NewImageGenerator: route.NewGenerator,
 		RemoteClient:      remote.NewClient(),
 		StepRetry:         resend.Default(),
+		DecisionRoutes:    decisionroute.Routes(),
 	}
 }
 
@@ -367,8 +373,14 @@ func commands(deps Deps, setExit func(int), notices func() io.Writer, rerun func
 			NewResolver: remoteResolver(deps.RemoteClient, envAt, notices),
 		})
 	}
+	decideDeps := decidecmd.CommandDeps{
+		ConfigDir: utils.GetClaiConfigDir,
+		Routes:    deps.DecisionRoutes,
+		Collector: imageinput.New(),
+	}
 	queryDeps := text.QueryCommandDeps{
 		ConfigPrep:          configPrep,
+		DelegateQuestions:   decideDeps.Delegate,
 		TrustInput:          func() io.Reader { return setup.Input },
 		ApplyMediaOverrides: applyMediaOverrides,
 		NewSummarizer:       deps.NewSummarizer,
@@ -450,6 +462,7 @@ func commands(deps Deps, setExit func(int), notices func() io.Writer, rerun func
 			PreviousImage:     photo.PreviousQueryImage,
 			NewRemoteResolver: remoteResolver(deps.RemoteClient, envAt, notices),
 		}),
+		"decide|d": decidecmd.Command(decideDeps),
 		"video|v": video.Command(video.CommandDeps{
 			ConfigPrep: configPrep,
 		}),

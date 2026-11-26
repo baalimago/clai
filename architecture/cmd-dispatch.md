@@ -43,7 +43,7 @@ flag at that level.
 
 `internal/cli` is the composition root: `Commands()` builds the
 `map[string]cmd.Command` with the keys `query|q`, `chat|c`, `photo|p`,
-`video|v`, `audio|a`, `setup|s`, `version`, `replay|re`, `dir-replay|dre`,
+`video|v`, `audio|a`, `decide|d`, `setup|s`, `version`, `replay|re`, `dir-replay|dre`,
 `tools|t`, `mcp`, `config`, `profiles`, `confdir`, `cloud`. Loop mode is not a
 command: it is the `-l`/`-loop` flag of `query` (see
 [query.md](./query.md#loop-mode)). `setup|s`, `profiles` and `confdir` are
@@ -65,6 +65,7 @@ Each command lives in its domain package and exposes a
 | query (plain and `-l` loop mode) | `internal/text` |
 | chat, replay, dre | `internal/chat` |
 | photo / video / audio | `internal/photo` / `video` / `audio` |
+| decide | `internal/decision/decidecmd` — stateless: it reads the config dir through `utils.GetClaiConfigDir`, never runs `ConfigRunPrep`, and never builds a querier; `CheckArgs` exits 2 on a bad flag or a missing questions file (see [decide.md](./decide.md)) |
 | setup | `internal/setup` |
 | config (`edit`, `list`, `schema`, `validate`, `publish`, `trust`, `install`, `update`, `dir`) | `internal/cli` — it composes `setup`, `confdir`, the schema corpus, the profile schema, the validator, the Hub publisher and the profile-only verbs |
 | tools / profiles | `internal/tools` / `internal/profiles` |
@@ -77,7 +78,12 @@ Every factory lives in its domain package: `text.SetupQuerier`/
 `imagegen.NewGeneratorFunc`, `video.CreateQuerier`, and audio's transcribe setup + `audio_transcribe`
 tool-bridge init. `cli.Deps` carries the three collaborators a test must be able to refuse:
 `NewSummarizer`, `ForeignCache` and `NewImageGenerator` (`route.NewGenerator` in
-`DefaultDeps`). `Commands` hands `NewImageGenerator` to `query` (in plain and loop mode, behind `generate_image`)
+`DefaultDeps`). It also carries `DecisionRoutes`, decide's vendor families
+(`internal/decision/route.Routes()` in `DefaultDeps`); `Commands` hands them to
+`decide` and, through `QueryCommandDeps.DelegateQuestions`, to the deprecated
+`query -rf` delegation for `jev-*` models. `decide` completes `-img` and its
+questions file as files (`MediaFlagValues`, `decidecmd.CompleteArgs`) and
+nothing after it. `Commands` hands `NewImageGenerator` to `query` (in plain and loop mode, behind `generate_image`)
 and to `photo`, together with photo's collector (`imageinput.New()`), presenter
 (`present.New`), opener (`present.NewCommandOpener`) and previous image
 (`photo.PreviousQueryImage`). This works because the vendor-shared surface of each
@@ -98,9 +104,10 @@ subpackage depends on — organizational machinery only: the
   the completion bell,
 - `CheckArgs` — optional: `cli.Run` hands it the arguments after the
   command's name, when that name is the first argument, before `cmd.Run`
-  dispatches; an error is printed alone and exits 1. `cloud` uses it so
+  dispatches; an error is printed alone and exits 1, or with the status an
+  `internal.ExitCoder` in it asks for (`internal.ExitCodeOf`). `cloud` uses it so
   an unknown subcommand or a bad flag names that subcommand's usage
-  rather than the whole one,
+  rather than the whole one; `decide` uses it to exit 2 before anything is sent,
 - `Subs` — the `Subcommander` tree wiring; subs share their parent's values
   by closing over the same flag structs,
 - `CompleteFlagValueFn`/`CompleteArgsFn` — optional completion hooks; the
@@ -148,6 +155,7 @@ capture them — there is no central flag bag. Groups compose per command:
 | photo | `-pm`, `-pd`, `-pp`, `-img`, `-open` (+ long forms) | photo |
 | video | `-vm`, `-vd`, `-vp`, `-img` (+ long forms) | video |
 | audio | `-am`, `-af`, `-voices`, `-parallelism` (+ `-r`) | audio **transcribe** (sub-level) |
+| decide | `-dm/-decision-model`, `-img/-image` (repeatable) — `decidecmd.Flags` | decide |
 | voices | `add`: `-from`, `-to`, `-name`; `list`: `-json` — read among and after the positionals by the verbs themselves | audio voices **add**, **list** (sub-level) |
 | non-interactive | `-n/-non-interactive` | setup, tools, profiles, chat (+ subs), query (in agent text) |
 
@@ -264,7 +272,9 @@ Commands that render content without reading a mode config call
 They need the theme for role colors and the completion bell, while the
 migration pass would be a no-op under `utils.NoCreateConfig` — and
 `clai -r chat dirv2` runs on shell-prompt hot paths. `completion`,
-`__complete` and `version` touch no config at all. `cloud`
+`__complete` and `version` touch no config at all. `decide` loads only
+`decisionConfig.json` and the vendor config of the model it asks, and never
+runs the prep, because the prep migrates chat state ([decide.md](./decide.md)). `cloud`
 reads the config dir directly and never runs the migration.
 
 ## Compatibility: hidden spellings

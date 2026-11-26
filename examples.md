@@ -134,6 +134,39 @@ Reasoning, tool activity, skill-discovery logs, lookback notices, formatting, an
 
 Errors still go to standard error.
 
+## Decision models: `clai decide`
+
+A decision model answers closed questions about an input, with
+probabilities, in one pass. Write the questions once:
+
+```json
+{"version": 1, "questions": {
+  "urgent": {"type": "noul", "instructions": "Is this urgent?",
+             "criteria": {"true": "Users are blocked now", "false": "Nobody is blocked"}},
+  "kind":   {"type": "choice", "instructions": "What kind of report is it?",
+             "criteria": {"bug": "A defect", "feature": "A request for something new"}},
+  "risk":   {"type": "score", "instructions": "How risky is it?",
+             "criteria": ["low", "medium", "high"]}}}
+```
+
+```bash
+clai decide triage.json "The login page returns 500 since this morning"
+gh issue view 42 | clai d -dm gemini-decision-1 triage.json | jq -r .answers.kind.choice
+clai decide -dm gpt-6-luna -img screenshot.png ui.json "Is this an error dialog?"
+```
+
+- stdout is one JSON line: `{"type":"decision","version":1,"model":…,"answers":{…},"usage":{…},"cost_usd":…}`.
+- `-dm` picks the model; its vendor family picks the route (`jev-*`, `gemini*`,
+  `gpt*`, `or:<slug>`). `decisionConfig.json` holds the default model and a
+  ladder walked when the default's key is missing; a model named with `-dm`
+  never falls back.
+- Exit 2 means nothing was sent (an invalid document for the route, an
+  unknown model, no key): do not retry. Exit 1 means a sent request failed.
+- Nothing is saved. `clai -rf questions.json -cm jev-latest q` still works
+  until v1.15.0, with a notice pointing here.
+
+See: [`decide.md`](./architecture/decide.md).
+
 ## Auto-append shell context
 
 ```bash
