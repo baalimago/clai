@@ -205,6 +205,10 @@ These are described in `architecture/chat.md`.
 
 They aren’t traditional config, but they influence prompt assembly (`-re`, `-dre`, `chat continue`, etc.).
 
+An ephemeral query (`-ephemeral`) writes none of these and is otherwise a
+normal run: configuration and caches are created and updated as usual; see
+[chat.md](./chat.md#ephemeral-queries).
+
 ## The override cascade (text/query/chat/cmd)
 
 Text-like commands are configured in `internal/text/setup_querier.go:SetupQuerier`.

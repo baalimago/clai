@@ -40,9 +40,23 @@ func (q *Querier[C]) imageWiring() *ImageTurn {
 	if q.imageTurn != nil {
 		return q.imageTurn
 	}
+	return q.defaultImageTurn()
+}
+
+// assetStore is the run's asset store: an ephemeral query's memory store,
+// or the disk store under the config dir.
+func (q *Querier[C]) assetStore() asset.AssetStorer {
+	if q.memoryImages != nil {
+		return q.memoryImages
+	}
+	return asset.NewStore(chat.AssetsDir(q.configDir))
+}
+
+// defaultImageTurn is the wiring of a querier built without an ImageTurn.
+func (q *Querier[C]) defaultImageTurn() *ImageTurn {
+	store := q.assetStore()
 	out := q.output()
 	terminal := utils.IsTerminalWriter(out)
-	store := asset.NewStore(chat.AssetsDir(q.configDir))
 	return &ImageTurn{
 		Store:      store,
 		Normalizer: imagenorm.New(store),
@@ -258,6 +272,12 @@ func (q *Querier[C]) imageProgress() ImageProgress {
 	return q.defaultImageProgress
 }
 
+// presentsImages is false for structured output, which prints the reply
+// alone, and for an ephemeral query, whose images have no file to show or open.
+func (q *Querier[C]) presentsImages() bool {
+	return !q.structuredOutput && q.memoryImages == nil
+}
+
 func (q *Querier[C]) showsImageProgress() bool {
 	return q.imageProgress() != nil && !q.rawDisplay() && !q.debug && !q.structuredOutput
 }
@@ -359,7 +379,7 @@ func (q *Querier[C]) generatorsWithProgress(newGen imagegen.NewGeneratorFunc) im
 
 // presentImage shows a stored generated image on its own row (Run.4).
 func (q *Querier[C]) presentImage(img pub_models.ImagePart, rebus string, details present.Details, lineOpen bool) error {
-	if q.structuredOutput {
+	if !q.presentsImages() {
 		return nil
 	}
 	shown, err := q.shownFor(img, rebus, details)

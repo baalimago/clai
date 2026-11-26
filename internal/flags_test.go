@@ -383,7 +383,7 @@ func Test_textFlagsRegistration(t *testing.T) {
 		"mt", "max-tokens", "mtc", "max-tool-calls", "max-tool-calls-after-handover",
 		"g", "glob", "p", "profile", "prp", "profile-path", "n", "non-interactive",
 		"dre", "dir-reply", "s", "skills", "rf", "response-format", "asc", "add-shell-context",
-		"summarize", "sm", "summary-model", "qs", "query-summary",
+		"summarize", "sm", "summary-model", "qs", "query-summary", "ephemeral",
 	} {
 		if fs.Lookup(name) == nil {
 			t.Fatalf("flag %q missing from the text surface", name)
@@ -511,7 +511,8 @@ func Test_loopFlagsValidate(t *testing.T) {
 
 // Test_ContinueFlags pins what `chat continue` takes beside the chat tree's
 // -r, -n and -p: the query flags, which it passes on as -name=value, without
-// -dre (the chat named is the one continued) and without the repeatable -img.
+// -dre (the chat named is the one continued), without the repeatable -img
+// and without -ephemeral (continuing a chat in place is saving it).
 func Test_ContinueFlags(t *testing.T) {
 	fs := flag.NewFlagSet("continue", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -524,7 +525,7 @@ func Test_ContinueFlags(t *testing.T) {
 			t.Fatalf("flag %q missing from chat continue", name)
 		}
 	}
-	for _, name := range []string{"dre", "dir-reply", "re", "img", "l"} {
+	for _, name := range []string{"dre", "dir-reply", "re", "img", "l", "ephemeral"} {
 		if fs.Lookup(name) != nil {
 			t.Fatalf("flag %q offered by chat continue", name)
 		}

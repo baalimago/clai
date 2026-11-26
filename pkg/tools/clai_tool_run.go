@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -137,6 +138,12 @@ func splitWorkerArgs(raw string) ([]string, bool) {
 }
 
 func (t *claiRunTool) Call(input pub_models.Input) (string, error) {
+	return t.CallWithContext(context.Background(), input)
+}
+
+// CallWithContext starts the worker with what the run hands down to its
+// processes on ctx: the command ban policy and the ephemeral mode.
+func (t *claiRunTool) CallWithContext(ctx context.Context, input pub_models.Input) (string, error) {
 	// Validate and parse input arguments
 	argsSplit, err := t.setupFlags(input)
 	if err != nil {
@@ -154,7 +161,7 @@ func (t *claiRunTool) Call(input pub_models.Input) (string, error) {
 
 	// Create command with environment configuration
 	cmd := exec.Command(ClaiBinaryPath, argsSplit...)
-	cmd.Env = append(os.Environ(), "NO_COLOR=true")
+	cmd.Env = mergeEnv(withRunEnv(ctx, map[string]string{"NO_COLOR": "true"}))
 
 	// Setup output buffers and multi-writers to write to both buffer and file
 	stdoutBuffer := &bytes.Buffer{}

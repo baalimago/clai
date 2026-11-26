@@ -540,7 +540,7 @@ func callAsyncCmdRun(ctx context.Context, toolName string, input pub_models.Inpu
 	if _, set := env[CmdBanEnv]; set && len(cmdBanEntries(ctx)) > 0 {
 		return "", diag.Errorf("start async command: %w", errCmdBanEnvTouched("env"))
 	}
-	env = withCmdBanEnv(ctx, env)
+	env = withRunEnv(ctx, env)
 	cmd, err := asyncCmdManager.Spawn(ctx, toolName, asyncCmdRunSpec{
 		Command: command,
 		Args:    args,

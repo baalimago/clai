@@ -470,6 +470,9 @@ func ApplyFlagOverrides(tConf *Configurations, tf internal.TextFlags) {
 	if tf.QueryText.SummaryModel.Changed() {
 		tConf.SummaryModel = tf.QueryText.SummaryModel.Value()
 	}
+	if tf.QueryText.Ephemeral.Value() {
+		tConf.Ephemeral = true
+	}
 	tConf.ImageInputs = tf.QueryText.Images.Value()
 	if tf.AgentText.MaxTokens.Explicit() {
 		if tConf.Stoploss == nil {

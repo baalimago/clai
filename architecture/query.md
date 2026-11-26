@@ -418,7 +418,7 @@ the run ends cleanly.
 
 ## Directory Scope Binding
 
-After a successful non-reply query, `Setup()` in `internal/setup.go` updates the directory-scoped binding:
+After a query that saves its conversation (not `-ephemeral`), the finalizer's `persist` (`internal/text/finalizer.go`) updates the directory-scoped binding:
 
 ```go
 chat.UpdateDirScopeFromCWD(claiConfDir, tConf.InitialChat.ID)
@@ -432,4 +432,5 @@ This allows subsequent `-dre` queries from the same directory to continue the co
 - **Raw (`-r`/`-raw`)**: the speed mode. The response is printed exactly as it streams, with no pretty print, and nothing is printed after it: the finished message is not shown again. Reasoning with no visible text (e.g. Anthropic's omitted thinking display) prints no `[thinking]` wrapper.
 - **Last reply only**: send the run's output to `/dev/null`, then print the saved reply with `clai -r replay` (`clai q "…" > /dev/null && clai -r replay`, pinned by `Test_e2e_last_reply_only_is_query_then_replay`). It needs the run saved (`save-reply-as-conv`), and runs in parallel share the one last-reply slot, so concurrent workers use `-reply-only` instead (see `architecture/tooling.md`).
 - **Structured (`-rf`/`-response-format`)**: blocks streaming and prints only the final structured response, followed by one newline. It suppresses reasoning, tool activity, skill-discovery logs, lookback notices, formatting, and BEL. The model must implement `generic.ResponseFormatSetter`; one that does not fails with `generic.ErrResponseFormatUnsupported` instead of silently streaming prose. OpenAI-compatible vendors send `response_format`, Jev reads its questions from `json_schema.schema`, and Anthropic maps `json_schema` onto `output_config.format` (it rejects `json_object`, which it has no equivalent for).
+- **Ephemeral (`-ephemeral`)**: the conversation is not persisted: no conversation file, previous-query record, directory binding, reasoning sidecar, index entry or stored image; configuration and caches work as in any run. See [chat.md](./chat.md#ephemeral-queries).
 - **Cmd mode (`cmd` command)**: output is treated as a shell command; user is prompted to execute it

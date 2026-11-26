@@ -149,6 +149,15 @@ conversation file references. Every reader of a conversation the
 user continues (`-re`, `-dre`, `chat continue`, replay) goes through `chat.Persister.Load`. See
 [chat.md](./chat.md#conversation-persister-internalchatpersistergo).
 
+An ephemeral query (`-ephemeral`, or `pkg/agent` `Ephemeral()`) uses
+`asset.NewMemoryStore(asset.NewStore(<assets dir>))` instead (`internal/asset/memory.go`). `Put`
+keeps an image in memory, never on disk. `Load`, `Resolve` and `Path` look in memory first, then
+read the stored assets, so a continued conversation's images and handles still resolve; a handle
+that names a held and a stored asset is ambiguous. `Path` fails with `asset.ErrInMemory` for a
+held image, so generated images are kept in memory, unpresented. `Sweep` removes from memory only,
+and every query sweeps the store down to the images its chat references. The store copies bytes in
+and out and is safe for concurrent use (see [chat.md](./chat.md#ephemeral-queries)).
+
 ## Text surfaces
 
 A surface that shows only text renders an image as `Message.Describe()`, `[image <handle>]`: the
@@ -183,7 +192,7 @@ model calls it.
 | Package | Role |
 | --- | --- |
 | `pkg/text/models` (`parts.go`) | `Part`, `TextPart`, `ImagePart`, `Describe`, handles, the JSON codec and the legacy decode |
-| `internal/asset` | the content-addressed store: `Put`, `Load`, `Resolve`, `Path`, `Sweep`, `Sniff` |
+| `internal/asset` | the content-addressed store: `Put`, `Load`, `Resolve`, `Path`, `Sweep`, `Sniff`; `NewMemoryStore` for `-ephemeral` |
 | `internal/chat` (`persister.go`) | `Persister`: `Save`, `Promote`, `Load`, `Delete` with the sweep |
 | `internal/imageinput` | `ImageCollector`: `-img`, `-g` and stdin |
 | `internal/imagenorm` | `Normalizer`: labels, relocation and refusals per route capability |

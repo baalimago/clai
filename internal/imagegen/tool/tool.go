@@ -32,6 +32,8 @@ func NewGenerateImageTool(cfg imagegen.GeneratorConfig, newGen imagegen.NewGener
 //     "\nrevised prompt: <p>" when present), then
 //     ImagePart{Asset: ref, MIME, Origin: generated}. Each image is stored with
 //     store.Put, and its path read with store.Path, before CallParts returns (I6, I7).
+//     A store that keeps images in memory (asset.ErrInMemory, -ephemeral) gives
+//     KeptText "generated image <handle> kept in memory, not saved" instead.
 //  2. An input_images entry that is handle-length lowercase hex is resolved with
 //     store.Resolve, then read with store.Load (I1, I2). Any other entry is a path:
 //     "~" is expanded, the file is read, and its type is asset.Sniff(bytes). A path
@@ -357,6 +359,23 @@ func (e *InvalidSizeError) Error() string {
 // SavedText is the first line of CallParts.1's TextPart for one image.
 func SavedText(handle, path string) string { return "generated image " + handle + " saved at " + path }
 
+// KeptText is SavedText for an image a memory store keeps (CallParts.1).
+func KeptText(handle string) string {
+	return "generated image " + handle + " kept in memory, not saved"
+}
+
+// storedText is the first line of the TextPart for the image stored under ref.
+func (g *generateImage) storedText(ref, handle string) (string, error) {
+	path, err := g.store.Path(ref)
+	if errors.Is(err, asset.ErrInMemory) {
+		return KeptText(handle), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return SavedText(handle, path), nil
+}
+
 // Name is the tool's name in a tool selection and on the wire.
 const Name = "generate_image"
 
@@ -544,16 +563,15 @@ func (g *generateImage) save(images []imagegen.GeneratedImage) ([]pub_models.Par
 		if err != nil {
 			return nil, diag.Errorf("%s: store image %d: %w", Name, i+1, err)
 		}
-		path, err := g.store.Path(ref)
-		if err != nil {
-			return nil, diag.Errorf("%s: store image %d: %w", Name, i+1, err)
-		}
 		img := pub_models.ImagePart{Asset: ref, MIME: generated.Image.MIME, Origin: pub_models.OriginGenerated}
 		handle, err := img.Handle()
 		if err != nil {
 			return nil, diag.Errorf("%s: store image %d: %w", Name, i+1, err)
 		}
-		text := SavedText(handle, path)
+		text, err := g.storedText(ref, handle)
+		if err != nil {
+			return nil, diag.Errorf("%s: store image %d: %w", Name, i+1, err)
+		}
 		if generated.RevisedPrompt != "" {
 			text += "\nrevised prompt: " + generated.RevisedPrompt
 		}

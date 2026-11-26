@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/baalimago/clai/internal"
+	"github.com/baalimago/clai/internal/asset"
+	"github.com/baalimago/clai/internal/chat"
 	"github.com/baalimago/clai/internal/imagegen"
 	"github.com/baalimago/clai/internal/imagegen/route"
 	"github.com/baalimago/clai/internal/models"
@@ -168,7 +170,7 @@ func TestNewImageTurn_wiresTheQueryCommand(t *testing.T) {
 	}}
 	conf := Default
 	conf.Out = &bytes.Buffer{}
-	turn, err := newImageTurn(context.Background(), confDir, &conf, parsedQueryFlags(t, "-t", "generate_image", "hi"), deps, route.OtherVendor)
+	turn, err := newImageTurn(context.Background(), confDir, &conf, parsedQueryFlags(t, "-t", "generate_image", "hi"), deps, route.OtherVendor, asset.NewStore(chat.AssetsDir(confDir)))
 	if err != nil {
 		t.Fatalf("newImageTurn: %v", err)
 	}
@@ -204,7 +206,7 @@ func TestNewImageTurn_readsPhotoConfig(t *testing.T) {
 	}}
 	conf := Default
 	conf.Out = &bytes.Buffer{}
-	turn, err := newImageTurn(context.Background(), confDir, &conf, parsedQueryFlags(t, "-t", "generate_image", "hi"), deps, route.OtherVendor)
+	turn, err := newImageTurn(context.Background(), confDir, &conf, parsedQueryFlags(t, "-t", "generate_image", "hi"), deps, route.OtherVendor, asset.NewStore(chat.AssetsDir(confDir)))
 	if err != nil {
 		t.Fatalf("newImageTurn: %v", err)
 	}
@@ -223,7 +225,7 @@ func TestNewImageTurn_photoConfigError(t *testing.T) {
 	}}
 	conf := Default
 	conf.Out = &bytes.Buffer{}
-	_, err := newImageTurn(context.Background(), t.TempDir(), &conf, parsedQueryFlags(t, "hi"), deps, route.OtherVendor)
+	_, err := newImageTurn(context.Background(), t.TempDir(), &conf, parsedQueryFlags(t, "hi"), deps, route.OtherVendor, asset.NewStore(t.TempDir()))
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want boom", err)
 	}

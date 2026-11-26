@@ -49,7 +49,10 @@ type TurnRunner interface {
 	//     Store); Stderr = os.Stderr; Generation not requested; NewGenerator nil;
 	//     Progress = board.NewStatus(out, Terminal, "generating image"), one per querier. Images
 	//     entering such a run (user parts, MCP results, OpenRouter output) therefore
-	//     work like any other. A text-only chat runs exactly as today (I10).
+	//     work like any other. A text-only chat runs exactly as today (I10). An
+	//     ephemeral querier's Store, for the default turn and the query command's,
+	//     is its memoryImages, a memory store over the assets dir; its generated
+	//     images are kept there, unpresented.
 	//  2. When a model step begins, every pending ImagePart in session.Chat is stored
 	//     with Store.Put and replaced by its stored form, so every handle the model sees
 	//     resolves (I6, I1). A Put failure here ends the turn before the request.

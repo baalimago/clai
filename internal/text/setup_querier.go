@@ -193,6 +193,9 @@ func setupTextConfig(ctx context.Context, confDir string, tf internal.TextFlags,
 
 	setupCmdBanConfig(&tConf, tf.AgentText.CmdBan.Value())
 	setupInheritedCmdBan(&tConf, os.Getenv(pkgtools.CmdBanEnv))
+	if pkgtools.InheritsEphemeral(os.Getenv(pkgtools.EphemeralEnv)) {
+		tConf.Ephemeral = true
+	}
 
 	// We want some flags, such as model, to be able to overwrite the profile configurations
 	// If this gets too confusing, it should be changed
