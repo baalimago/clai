@@ -1,0 +1,1 @@
+(eval):4: no such file or directory: ./bin/clai

@@ -228,6 +228,61 @@ This makes chats composable with normal shell tooling (pipes, redirects, history
 - updates the previous-query record (`conversations/state/previousQuery.json`) to name the conversation it wrote
 - updates the directory binding for the current working directory (CWD)
 
+`clai query -ephemeral <prompt>` does none of these; see [Ephemeral queries](#ephemeral-queries).
+
+### Ephemeral queries
+
+An ephemeral query is a conversation that is not persisted: `clai query
+-ephemeral`, or every query of a `pkg/agent` agent built with
+`Ephemeral()`. It leaves no conversation file, no previous-query record
+(`-re`), no directory binding (`-dre`), no reasoning sidecar, no chat index
+or foreign index entry, and no stored image. Everything else behaves as in
+a normal run:
+
+- configuration created on first use: the config dir, vendor default
+  configs, `skills.json`, migrations;
+- caches: prices, the modality catalog, the MCP schema cache, hub
+  profiles, remote skills, MCP authorization;
+- what the user or the model asked for: tool actions, photo and video
+  outputs, run-scoped temp files, the subagent tally, debug files.
+
+The seam is one block of `NewQuerier` (`internal/text/querier_setup.go`),
+which `Configurations.Ephemeral` selects; nothing reads the mode later.
+
+- `shouldSaveReply` is off, whatever `save-reply-as-prompt` or a profile
+  says, so the finalizer never promotes the chat, records the directory
+  binding or launches the summarizer; every file above is written only on
+  that path.
+- `Querier.memoryImages` is the run's asset store,
+  `asset.NewMemoryStore(asset.NewStore(<config>/conversations/assets))`,
+  since images are stored as soon as a step starts. The default image turn
+  and the query command's (`assetStore`) both use it. It reads through to
+  the stored assets, so `-ephemeral -re` and `-dre` continue a conversation
+  whose images are on disk, and a `generate_image` input handle from that
+  history resolves; it never writes to disk. An attached image reaches the
+  model as usual; a generated one is kept in memory, never presented (it
+  has no file: `presentsImages`), and `generate_image` tells the model so
+  (`KeptText`).
+- `TextQuery` sweeps the memory store down to the images the incoming chat
+  references (`forgetImagesOutside`), so a `pkg/agent` agent that answers
+  many queries holds the images of the chat it answers: a chat passed back
+  keeps its own, and a fresh chat frees the ones before it.
+- `workersEphemeral` hands the mode down: every tool call carries it on its
+  context (`pkgtools.WithEphemeralContext`), and `clai_run`, `cmd` and
+  `async_cmd` start their processes with `CLAI_EPHEMERAL=1`
+  (`pkgtools.EphemeralEnv`), beside the command ban (`CLAI_CMD_BAN`). A
+  clai started with it runs ephemeral (`setupTextConfig`), so a worker's
+  conversation does not become the next `clai -re`.
+
+`chat continue` does not offer the flag: continuing a conversation in place
+is saving it. A `pkg/agent` `TypedMetadataQuerier` reports an empty
+`Metadata.ConversationPath`.
+
+The e2e rows `Test_e2e_ephemeral_*` (and `e2e/interactive` for images, on a
+pipe and on a terminal) assert that an ephemeral query adds or changes no
+file under `conversations/`, while the same query without the flag writes
+the conversation, the record, the binding and the index entry.
+
 Subsequent queries can be threaded using:
 
 - `-re` (continue the previous query's conversation in place)

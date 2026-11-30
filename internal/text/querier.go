@@ -12,6 +12,7 @@ import (
 	"github.com/baalimago/clai/internal/resend"
 	"github.com/baalimago/clai/internal/runenv"
 
+	"github.com/baalimago/clai/internal/asset"
 	"github.com/baalimago/clai/internal/debugflags"
 	"github.com/baalimago/clai/internal/diag"
 	"github.com/baalimago/clai/internal/models"
@@ -49,6 +50,14 @@ type Querier[C models.StreamCompleter] struct {
 	// json holds the JSON Displayers under -json; inactive otherwise.
 	json             jsonDisplay
 	structuredOutput bool
+	// memoryImages is the store of an ephemeral query: it holds the run's
+	// images in memory and reads stored ones from the config dir. nil keeps
+	// images on disk. Its images have no file, so they are not presented
+	// (architecture/chat.md#ephemeral-queries).
+	memoryImages asset.AssetStorer
+	// workersEphemeral hands -ephemeral down to the workers and commands
+	// the run starts (pkgtools.EphemeralEnv).
+	workersEphemeral bool
 	outputModeKnown  bool
 	outputIsTerminal bool
 	chat             pub_models.Chat
@@ -759,6 +768,9 @@ func (q *Querier[C]) TextQuery(ctx context.Context, chat pub_models.Chat) (pub_m
 			)
 		}
 	}
+	if err := q.forgetImagesOutside(chat); err != nil {
+		return pub_models.Chat{}, err
+	}
 	q.chat = chat
 	// Query will update the chat with the latest system message
 	err := q.Query(ctx)
@@ -771,6 +783,28 @@ func (q *Querier[C]) TextQuery(ctx context.Context, chat pub_models.Chat) (pub_m
 	}
 
 	return q.chat, nil
+}
+
+// forgetImagesOutside drops the images an ephemeral querier holds that chat
+// does not reference. A querier answers many queries in pkg/agent: a caller
+// that passes its chat back keeps that chat's images, and a fresh chat frees
+// the ones before it.
+func (q *Querier[C]) forgetImagesOutside(chat pub_models.Chat) error {
+	if q.memoryImages == nil {
+		return nil
+	}
+	live := map[string]struct{}{}
+	for _, msg := range chat.Messages {
+		for _, part := range msg.Parts {
+			if img, ok := part.(pub_models.ImagePart); ok && img.Asset != "" {
+				live[img.Asset] = struct{}{}
+			}
+		}
+	}
+	if _, err := q.memoryImages.Sweep(live); err != nil {
+		return diag.Errorf("forget the images of earlier queries: %w", err)
+	}
+	return nil
 }
 
 // PartialRunError is a failed or cancelled TextQuery. Chat holds what the

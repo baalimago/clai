@@ -47,12 +47,16 @@ type Configurations struct {
 	CmdModePrompt string `json:"cmd-mode-prompt"`
 	// ToolOutputRuneLimit limits the amount of runes a tool may return
 	// before clai truncates the output. Zero means no limit.
-	ToolOutputRuneLimit int    `json:"tool-output-rune-limit"`
-	SaveReplyAsConv     bool   `json:"save-reply-as-prompt"`
-	ConfigDir           string `json:"-"`
-	StdinReplace        string `json:"-"`
-	Stream              bool   `json:"-"`
-	ReplyMode           bool   `json:"-"`
+	ToolOutputRuneLimit int  `json:"tool-output-rune-limit"`
+	SaveReplyAsConv     bool `json:"save-reply-as-prompt"`
+	// Ephemeral is -ephemeral (pkg/agent Ephemeral): the run persists no
+	// conversation, whatever SaveReplyAsConv or a profile says
+	// (architecture/chat.md#ephemeral-queries).
+	Ephemeral    bool   `json:"-"`
+	ConfigDir    string `json:"-"`
+	StdinReplace string `json:"-"`
+	Stream       bool   `json:"-"`
+	ReplyMode    bool   `json:"-"`
 	// DirReplyMode marks a directory-scoped reply (-dre). Unlike a plain -re (which
 	// forks a fresh promoted id and must not record), -dre continues the bound
 	// conversation in place, so it DOES upsert the directory history (see finalizer).

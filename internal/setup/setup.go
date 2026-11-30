@@ -193,7 +193,7 @@ func InitCmd(ctx context.Context) error {
 		{
 			name: "model files",
 			load: func(dir string) ([]config, error) {
-				return getConfigs(filepath.Join(dir, "*.json"), []string{"textConfig", "photoConfig", "videoConfig", "audioConfig"})
+				return getConfigs(filepath.Join(dir, "*.json"), modeConfigNames())
 			},
 			itemSelectActions: nil,
 			itemActions:       []action{conf, del, copyAction, confWithEditor},
@@ -300,6 +300,12 @@ func runCategory(ctx context.Context, claiDir string, category setupCategory) er
 }
 
 // getConfigs using a glob, and then exclude files using strings.Contains()
+// modeConfigNames are the mode configs, which are not model files: the
+// model-files listing and the chat-model picker leave them out.
+func modeConfigNames() []string {
+	return []string{"textConfig", "photoConfig", "videoConfig", "audioConfig", "decisionConfig"}
+}
+
 func getConfigs(includeGlob string, excludeContains []string) ([]config, error) {
 	files, err := filepath.Glob(includeGlob)
 	if err != nil {

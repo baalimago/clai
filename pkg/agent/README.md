@@ -61,6 +61,7 @@ The full runnable version of this snippet lives in [`example_test.go`](./example
 | `WithUsageRecorder(rec models.CallUsageRecorder)` | Receives one `CompletedModelCall` per model step. |
 | `WithToolCallRecorder(rec models.ToolCallRecorder)` | Receives one `ToolCall` per tool invocation. |
 | `WithResponseFormat(rf models.ResponseFormat)` | Overrides the response format that `NewTyped` sets. |
+| `Ephemeral()` | Makes every query ephemeral: no conversation, previous-query record or directory binding is saved, images stay in memory (a query frees the images of the chats before it), and the workers it starts are ephemeral too. `Metadata.ConversationPath` is empty. Configuration and caches work as in any query ([chat.md](../../architecture/chat.md#ephemeral-queries)). |
 | `WithDiagnosticDeliverer(d diagnostic.Deliverer, level diagnostic.Level)` | Delivers agent diagnostics at or above `level` to `d`. |
 | `WithDiagnosticReporter(r diagnostic.Reporter)` | Hands agent diagnostics to a caller-built Reporter. |
 

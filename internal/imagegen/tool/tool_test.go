@@ -556,3 +556,53 @@ func TestRebus(t *testing.T) {
 		}
 	}
 }
+
+// CallParts.1 for an ephemeral query: a memory store names no file, so the
+// text says the image is kept in memory, and the image part still carries its ref.
+func TestGenerateImage_MemoryStoreKeepsTheImage(t *testing.T) {
+	data := pngOf(t, 11)
+	store := asset.NewMemoryStore(nil)
+	newGen := func(imagegen.GeneratorConfig) (imagegen.ImageGenerator, error) {
+		return &imagegentest.Fake{Images: []imagegen.GeneratedImage{generated(data, "image/png", "")}}, nil
+	}
+	parts, err := tool.NewGenerateImageTool(testConfig, newGen, store).CallParts(t.Context(), pub_models.Input{"prompt": "p"})
+	if err != nil {
+		t.Fatalf("CallParts: %v", err)
+	}
+	ref := refOf(data, "png")
+	want := []pub_models.Part{
+		pub_models.TextPart{Text: "generated image " + ref[:6] + " kept in memory, not saved"},
+		pub_models.ImagePart{Asset: ref, MIME: "image/png", Origin: pub_models.OriginGenerated},
+	}
+	if !reflect.DeepEqual(parts, want) {
+		t.Fatalf("parts = %#v, want %#v", parts, want)
+	}
+	if _, err := store.Load(ref); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+}
+
+// CallParts.2 for an ephemeral query that continues a stored conversation:
+// an input_images handle of a stored image resolves through the memory store
+// to the disk, and the generated image stays in memory.
+func TestGenerateImage_MemoryStoreReadsStoredInputs(t *testing.T) {
+	dir := t.TempDir()
+	disk := asset.NewStore(dir)
+	stored := pngOf(t, 12)
+	ref, err := disk.Put(stored, "image/png")
+	if err != nil {
+		t.Fatalf("disk Put: %v", err)
+	}
+	fake := &imagegentest.Fake{Images: []imagegen.GeneratedImage{generated(pngOf(t, 13), "image/png", "")}}
+	newGen := func(imagegen.GeneratorConfig) (imagegen.ImageGenerator, error) { return fake, nil }
+	g := tool.NewGenerateImageTool(testConfig, newGen, asset.NewMemoryStore(disk))
+	if _, err := g.CallParts(t.Context(), pub_models.Input{"prompt": "p", "input_images": []any{ref[:6]}}); err != nil {
+		t.Fatalf("CallParts: %v", err)
+	}
+	if got := fake.Requests(); len(got) != 1 || len(got[0].Inputs) != 1 || !reflect.DeepEqual(got[0].Inputs[0].Data, stored) {
+		t.Fatalf("requests = %+v, want the stored image as input", got)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatalf("disk holds %v (%v), want only the stored image", entries, err)
+	}
+}

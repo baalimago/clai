@@ -12,6 +12,8 @@ import (
 
 	"github.com/baalimago/clai/internal/runenv"
 
+	"github.com/baalimago/clai/internal/asset"
+	"github.com/baalimago/clai/internal/chat"
 	"github.com/baalimago/clai/internal/cost"
 	"github.com/baalimago/clai/internal/debugflags"
 	"github.com/baalimago/clai/internal/diag"
@@ -215,6 +217,14 @@ func NewQuerier[C models.StreamCompleter](ctx context.Context, userConf Configur
 	querier.outputIsTerminal = utils.IsTerminalWriter(output)
 	querier.structuredOutput = userConf.ResponseFormat != nil
 	querier.shouldSaveReply = userConf.SaveReplyAsConv
+	// The one seam of an ephemeral query (architecture/chat.md#ephemeral-queries):
+	// it persists no conversation, holds its images in memory, and hands the
+	// mode down to its workers.
+	if userConf.Ephemeral {
+		querier.shouldSaveReply = false
+		querier.memoryImages = asset.NewMemoryStore(asset.NewStore(chat.AssetsDir(claiConfDir)))
+		querier.workersEphemeral = true
+	}
 	querier.useLookback = userConf.UseLookback
 	querier.lookbackCWD = userConf.LookbackCWD
 	querier.tooling.outputRuneLimit = userConf.ToolOutputRuneLimit

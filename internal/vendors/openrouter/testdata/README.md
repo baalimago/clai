@@ -15,3 +15,8 @@ with `Alex`; nothing else was edited. The speaker sits only on `words[]`.
 
 `diarize_unsupported_400.json` is the 400 body the same request got from
 `deepgram/nova-3` (and six other models), with the `user_id` member removed.
+- `decisions-reply.json` — a **reconstruction** of `POST /api/alpha/decisions`
+  from the API reference's example (model `typesafe/jev-1.13-20260917`,
+  provider `TypeSafe`, usage with `cost` and cached tokens), with one answer
+  turned into the documented `{"type":"refusal"}`. On 2026-11-26 the account's
+  key answered 401 "User not found.", so no live capture exists.

@@ -720,7 +720,7 @@ func selectFromList(ctx context.Context, items []string, header, prompt string) 
 
 // getAvailableModels discovers model configurations from the clai config directory.
 func getAvailableModels(claiConfigDir string) ([]string, error) {
-	cfgs, err := getConfigs(filepath.Join(claiConfigDir, "*.json"), []string{"textConfig", "photoConfig", "videoConfig", "audioConfig"})
+	cfgs, err := getConfigs(filepath.Join(claiConfigDir, "*.json"), modeConfigNames())
 	if err != nil {
 		return nil, err
 	}
@@ -728,7 +728,9 @@ func getAvailableModels(claiConfigDir string) ([]string, error) {
 	for _, c := range cfgs {
 		name := strings.TrimSuffix(c.name, ".json")
 		parts := strings.SplitN(name, "_", 3)
-		if len(parts) < 3 {
+		// A decision model's vendor config is clai decide's, not a chat
+		// model (architecture/decide.md).
+		if len(parts) < 3 || parts[1] == "decision" {
 			continue
 		}
 		canonical := text.CanonicalModelString(parts[0], parts[1], parts[2])

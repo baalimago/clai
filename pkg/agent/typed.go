@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"time"
 
@@ -70,7 +69,7 @@ func (tmq *TypedMetadataQuerier[T]) Query(ctx context.Context, chat models.Chat)
 	meta := Metadata{
 		TokenUsage:       resp.TokenUsage,
 		ChatID:           resp.ID,
-		ConversationPath: filepath.Join(tmq.agent.cfgDir, "conversations", resp.ID+".json"),
+		ConversationPath: tmq.agent.conversationPath(resp.ID),
 		Model:            tmq.agent.model,
 		CostUSD:          resp.TotalCostUSD(),
 		CalledAt:         callTime,

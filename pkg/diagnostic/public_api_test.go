@@ -23,7 +23,7 @@ func TestPublicAPISurface(t *testing.T) {
 		"Agent", "CallUsageRecorder", "CompletedModelCall", "Metadata", "New", "NewTyped", "NewTypedMetadata", "Option", "Stoploss", "ToolCall", "ToolCallRecorder",
 		"TypedMetadataQuerier", "TypedMetadataResponse", "TypedQuerier", "TypedResponse", "WithCmdBanList", "WithConfigDir", "WithLogger", "WithMaxToolCalls",
 		"WithMcpServers", "WithModel", "WithOutputIsTerminal", "WithPrompt", "WithResponseFormat", "WithSlogLevel", "WithSlogRuneLimit", "WithStoploss",
-		"WithToolCallRecorder", "WithToolGlobs", "WithTools", "WithUsageRecorder", "SetupQuerier", "DiagnosticTypes", "WithDiagnosticReporter", "WithDiagnosticDeliverer",
+		"WithToolCallRecorder", "WithToolGlobs", "WithTools", "WithUsageRecorder", "Ephemeral", "SetupQuerier", "DiagnosticTypes", "WithDiagnosticReporter", "WithDiagnosticDeliverer",
 	})
 }
 

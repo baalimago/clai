@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -37,6 +38,8 @@ type Agent struct {
 	maxToolCalls   *int
 	stoploss       Stoploss
 	responseFormat *models.ResponseFormat
+	// ephemeral makes every query an ephemeral one (Ephemeral).
+	ephemeral bool
 
 	// usageRecorder receives one CompletedModelCall per model step of every
 	// query; toolCallRecorder receives one ToolCall per tool invocation. Nil
@@ -270,6 +273,17 @@ func WithResponseFormat(rf models.ResponseFormat) Option {
 	}
 }
 
+// Ephemeral makes every query of the agent ephemeral: it persists no
+// conversation, previous-query record or directory binding, keeps its images
+// in memory, and makes the workers it starts ephemeral too. A
+// TypedMetadataQuerier's Metadata.ConversationPath is empty. Configuration
+// and caches behave as in any other query.
+func Ephemeral() Option {
+	return func(a *Agent) {
+		a.ephemeral = true
+	}
+}
+
 // WithOutputIsTerminal tells the agent whether a human is attending this
 // run, which decides D22's mid-run-authorization default: bounded when
 // true, fail-fast when false (worklog 2026-10-02-mcp-connection-cost,
@@ -282,6 +296,15 @@ func WithOutputIsTerminal(interactive bool) Option {
 	}
 }
 
+// conversationPath is where the query of chatID saved its conversation,
+// empty for an ephemeral agent, which saves none.
+func (a *Agent) conversationPath(chatID string) string {
+	if a.ephemeral {
+		return ""
+	}
+	return filepath.Join(a.cfgDir, "conversations", chatID+".json")
+}
+
 func (a *Agent) asInternalConfig() text.Configurations {
 	conf := text.Configurations{
 		Model:              a.model,
@@ -289,6 +312,7 @@ func (a *Agent) asInternalConfig() text.Configurations {
 		ConfigDir:          a.cfgDir,
 		UseTools:           true,
 		SaveReplyAsConv:    true,
+		Ephemeral:          a.ephemeral,
 		McpServers:         a.mcpServers,
 		Tools:              a.tools,
 		MaxToolCalls:       a.maxToolCalls,

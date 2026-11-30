@@ -222,6 +222,9 @@ func (e toolExecutor[C]) invokeToolCall(ctx context.Context, call pub_models.Cal
 func (e toolExecutor[C]) invokeToolCallParts(ctx context.Context, call pub_models.Call) (string, []pub_models.Part) {
 	q := e.querier
 	callCtx := pkgtools.WithCmdBanContext(ctx, q.cmdBan)
+	if q.workersEphemeral {
+		callCtx = pkgtools.WithEphemeralContext(callCtx)
+	}
 	tool, offered := q.tooling.offered.Get(call.Name)
 	if !offered {
 		return tools.UnknownToolCall(call.Name), nil
@@ -471,7 +474,7 @@ func (e toolExecutor[C]) emitToolResultParts(ctx context.Context, session *Query
 	}
 	msg := pub_models.Message{Role: "tool", Parts: kept, ToolCallID: call.ID}
 	rebus := callRebus(call)
-	if len(generated) == 0 || q.rawDisplay() || q.debug || q.structuredOutput {
+	if len(generated) == 0 || q.rawDisplay() || q.debug || !q.presentsImages() {
 		if err := e.appendToolResult(ctx, session, call, msg, prefix+out, limitToolOutput(prefix+out, limit)); err != nil {
 			return err
 		}

@@ -411,7 +411,7 @@ func run(args []string, deps Deps, p process) int {
 	}
 	if err := checkArgs(args, cmds); err != nil {
 		_ = c.presenter.ReportError(ctx, withHintAsRemedy(err))
-		return 1
+		return internal.ExitCodeOf(err)
 	}
 	if deps.ManPage != nil && installsManPage(p, format, args, cmds) {
 		firstRunManPage(ctx, deps.ManPage, manPage)

@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -526,5 +528,79 @@ func TestDocs_ImagesArchitectureIndexed(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(e2etest.ModuleRoot(t), "architecture", "images.md")); err != nil {
 		t.Fatalf("architecture/images.md: %v", err)
+	}
+}
+
+// Test_e2e_ephemeral_keeps_images_in_memory pins -ephemeral for images: an
+// attached image still reaches the model and a generated one is made, but
+// both stay in memory, so conversations/assets is never written and no
+// asset path is printed.
+func Test_e2e_ephemeral_keeps_images_in_memory(t *testing.T) {
+	f := newImageFixture(t)
+	generated := e2etest.PNG(t, 9)
+	fake := harness.UseFakeImageGenerator(t, generated)
+
+	status, stdout, stderr := runCaptured(t, "-r", "-ephemeral", "-img", "cat.png", "-cm", "test", "q", "what breed?")
+	if status != 0 || !strings.Contains(stdout, "[image "+f.handle+"]") {
+		t.Fatalf("attach: status %d, stdout=%q stderr=%q", status, stdout, stderr)
+	}
+	status, stdout, stderr = runCaptured(t, "-r", "-ephemeral", "-t", "generate_image", "-cm", "test", "q", "draw tool_generate_image")
+	if status != 0 || len(fake.Requests()) != 1 {
+		t.Fatalf("generate: status %d, requests %d, stdout=%q stderr=%q", status, len(fake.Requests()), stdout, stderr)
+	}
+	if strings.Contains(stdout, f.assetDir()) || strings.Contains(stdout, pngRef(generated)) {
+		t.Fatalf("stdout = %q, want no asset path", stdout)
+	}
+	if _, err := os.Stat(f.assetDir()); !os.IsNotExist(err) {
+		t.Fatalf("stat %s = %v, want no asset dir", f.assetDir(), err)
+	}
+	if _, err := chat.LoadPreviousQuery(context.Background(), f.confDir); err == nil {
+		t.Fatal("an -ephemeral run left a previous-query record")
+	}
+}
+
+// conversationTree is every file under <config>/conversations with its
+// modification time and contents, so a write or a rewrite shows.
+func conversationTree(t *testing.T, confDir string) map[string]string {
+	t.Helper()
+	tree := map[string]string{}
+	root := filepath.Join(confDir, "conversations")
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		tree[p] = fmt.Sprintf("%d %s", info.ModTime().UnixNano(), b)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", root, err)
+	}
+	return tree
+}
+
+// Test_e2e_ephemeral_continues_a_conversation_with_an_image pins -ephemeral
+// over stored history: -re and -dre continue a conversation whose image is
+// stored on disk, read it through the memory store, and write nothing.
+func Test_e2e_ephemeral_continues_a_conversation_with_an_image(t *testing.T) {
+	f := newImageFixture(t)
+	f.attach(t, "-r", "-img", "cat.png", "-cm", "test", "q", "what breed?")
+	before := conversationTree(t, f.confDir)
+
+	for _, args := range [][]string{
+		{"-r", "-ephemeral", "-re", "-cm", "test", "q", "and its colour?"},
+		{"-r", "-ephemeral", "-dre", "-cm", "test", "q", "and its size?"},
+	} {
+		status, stdout, stderr := runCaptured(t, args...)
+		if status != 0 || stdout != args[len(args)-1]+"\n" {
+			t.Fatalf("%v: status %d, stdout=%q stderr=%q", args, status, stdout, stderr)
+		}
+	}
+	if after := conversationTree(t, f.confDir); !maps.Equal(before, after) {
+		t.Fatalf("conversations changed: %d files before, %d after", len(before), len(after))
 	}
 }

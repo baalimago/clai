@@ -18,6 +18,7 @@ Commands:
   cloud           Your clai.chat account and sync (optional)
   completion      generate shell completion scripts (bash|zsh)
   config          The config store: edit, list, schema, validate, publish and dir
+  decide|d        Ask a decision model a questions document about the input
   dir-replay|dre  Replay the last message of the directory-scoped conversation
   help            Print this usage; 'clai help <command>' is that command's -h
   man             print or install the man page
@@ -76,6 +77,7 @@ Subsystems:
   audio                     recording and transcription
   photo                     image generation
   video                     video generation
+  decide                    decision models: the model a decide run asks, and why
   verbose                   extra detail: saved chat paths, raw stream tokens
   claudified_msgs           the messages as sent to Anthropic
   vendor.openai             requests to and responses from OpenAI

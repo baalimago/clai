@@ -72,3 +72,11 @@ func (e *statusError) ExitCode() int { return e.code }
 // StatusError wraps err so a run that fails on it exits with code, rather
 // than the 1 cmd.Run gives every error.
 func StatusError(code int, err error) error { return &statusError{code: code, err: err} }
+
+// ExitCodeOf is the status an ExitCoder in err's chain asks for, else 1.
+func ExitCodeOf(err error) int {
+	if coder, ok := errors.AsType[ExitCoder](err); ok {
+		return coder.ExitCode()
+	}
+	return 1
+}

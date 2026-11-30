@@ -30,11 +30,12 @@ func attachImageTurn(ctx context.Context, confDir string, tConf *Configurations,
 	setter, ok := q.(interface {
 		setImageTurn(*ImageTurn)
 		imageVendor() route.ChatVendor
+		assetStore() asset.AssetStorer
 	})
 	if !ok {
 		return fmt.Errorf("attach image turn: %T is not a text querier", q)
 	}
-	turn, err := newImageTurn(ctx, confDir, tConf, tf, deps, setter.imageVendor())
+	turn, err := newImageTurn(ctx, confDir, tConf, tf, deps, setter.imageVendor(), setter.assetStore())
 	if err != nil {
 		return err
 	}
@@ -42,7 +43,7 @@ func attachImageTurn(ctx context.Context, confDir string, tConf *Configurations,
 	return nil
 }
 
-func newImageTurn(ctx context.Context, confDir string, tConf *Configurations, tf internal.TextFlags, deps QueryCommandDeps, vendor route.ChatVendor) (*ImageTurn, error) {
+func newImageTurn(ctx context.Context, confDir string, tConf *Configurations, tf internal.TextFlags, deps QueryCommandDeps, vendor route.ChatVendor, store asset.AssetStorer) (*ImageTurn, error) {
 	pConf, err := loadPhotoConfig(ctx, confDir, deps)
 	if err != nil {
 		return nil, diag.Errorf("load photoConfig.json for the image turn: %w", err)
@@ -53,7 +54,6 @@ func newImageTurn(ctx context.Context, confDir string, tConf *Configurations, tf
 		out = env.Stdout()
 	}
 	terminal := utils.IsTerminalWriter(out)
-	store := asset.NewStore(chat.AssetsDir(confDir))
 	progress := board.NewStatus(out, terminal, imageProgressTitle)
 	progress.SetColor(env.Color())
 	return &ImageTurn{

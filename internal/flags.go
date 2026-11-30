@@ -410,6 +410,7 @@ type QueryTextFlags struct {
 	SummaryModel   StringFlag
 	QuerySummary   BoolFlag
 	ReplyOnly      BoolFlag
+	Ephemeral      BoolFlag
 	Images         StringsFlag
 	OpenImages     BoolFlag
 }
@@ -425,6 +426,7 @@ func (g *QueryTextFlags) Register(fs *flag.FlagSet) {
 	g.SummaryModel.Register(fs, "Set the model the conversation summarizer uses. Overrides summary-model in textConfig.json.", "sm", "summary-model")
 	g.QuerySummary.Register(fs, "Print a run summary (tokens, cost, tools, subagents) after the answer. Loop runs always print one. Overrides query-summary in textConfig.json.", "qs", "query-summary")
 	g.ReplyOnly.Register(fs, "Print only the reply on stdout; tool calls, tool output and reasoning go to stderr, drawn as in a terminal when stderr is one. clai_run workers use it.", "ro", "reply-only")
+	g.Ephemeral.Register(fs, "Persist no conversation: no conversation file, previous-query record (-re), directory binding (-dre), reasoning sidecar, chat index entry or stored image. Configuration, caches and tools work as in any query.", "ephemeral")
 }
 
 // LoopFlags is the loop-mode surface query carries: -l elevates the query
@@ -481,7 +483,8 @@ type TextFlags struct {
 // ContinueFlags are the query flags `chat continue <chat> <prompt>` passes on
 // to the run that sends the prompt. The chat tree keeps its own -r, -n and
 // -p (ChatFlags). -dre is left out, since the chat named is the one
-// continued, and so is the repeatable -img.
+// continued, and so is the repeatable -img. -ephemeral is left out too:
+// continuing a conversation in place is saving it.
 type ContinueFlags struct {
 	text  TextFlags
 	names map[string]bool
@@ -492,7 +495,7 @@ func NewContinueFlags() ContinueFlags {
 	return ContinueFlags{text: NewTextFlags()}
 }
 
-var continueLeavesOut = map[string]bool{"dre": true, "dir-reply": true, "img": true, "image": true}
+var continueLeavesOut = map[string]bool{"dre": true, "dir-reply": true, "img": true, "image": true, "ephemeral": true}
 
 // Register adds each query flag whose name fs does not hold yet.
 func (g *ContinueFlags) Register(fs *flag.FlagSet) {

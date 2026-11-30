@@ -24,7 +24,7 @@ func TestDefaultDeps_setsBothFactories(t *testing.T) {
 
 func TestCommands_buildsEveryDocumentedKey(t *testing.T) {
 	want := []string{
-		"query|q", "chat|c", "photo|p", "video|v", "audio|a", "setup|s",
+		"query|q", "chat|c", "photo|p", "video|v", "audio|a", "decide|d", "setup|s",
 		"version", "replay|re", "dir-replay|dre", "tools|t", "mcp",
 		"profiles", "skills", "confdir", "cloud", "config",
 	}

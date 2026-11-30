@@ -82,6 +82,9 @@ type QueryCommandDeps struct {
 	// StepRetry resends a model request that failed before its stream opened;
 	// the zero value makes one request.
 	StepRetry resend.Schedule
+	// DelegateQuestions answers -rf with a jev-* model through clai decide;
+	// nil leaves such a run to the Jev text vendor.
+	DelegateQuestions DelegateQuestionsFunc
 }
 
 // QueryCommand builds the query command. With -l the same composition wraps
@@ -184,6 +187,8 @@ type textSession struct {
 	conf  *Configurations
 	build modelfallback.Builder
 	tally *runtally.Scope
+	// delegate, when set, is the whole run: -rf with a jev-* model.
+	delegate models.Querier
 }
 
 // querier resolves the configured model, or the ordered models its alias names,
@@ -191,6 +196,9 @@ type textSession struct {
 // attempt is never closed by the chain and a failed attempt never hides the
 // replay guard of the run it composed.
 func (s *textSession) querier(ctx context.Context) (models.Querier, error) {
+	if s.delegate != nil {
+		return s.delegate, nil
+	}
 	q, err := modelfallback.New(ctx, s.conf.ModelAliases, s.conf.Model, s.build, modelfallback.Notice(runenv.From(ctx)))
 	if err != nil {
 		if s.tally != nil {
@@ -226,6 +234,9 @@ func newTextSession(ctx context.Context, c *internal.Command, tf internal.TextFl
 	}
 	if err := checkProfileBody(confDir, tConf, deps.ProfileEnv); err != nil {
 		return nil, err
+	}
+	if delegate := rfDelegation(ctx, tConf, deps.DelegateQuestions); delegate != nil {
+		return &textSession{conf: tConf, delegate: delegate}, nil
 	}
 	// The media tools read the values this run resolved, so the hand-off waits
 	// for the profile to be applied by setupTextConfig.
@@ -469,6 +480,9 @@ func ApplyFlagOverrides(tConf *Configurations, tf internal.TextFlags) {
 	}
 	if tf.QueryText.SummaryModel.Changed() {
 		tConf.SummaryModel = tf.QueryText.SummaryModel.Value()
+	}
+	if tf.QueryText.Ephemeral.Value() {
+		tConf.Ephemeral = true
 	}
 	tConf.ImageInputs = tf.QueryText.Images.Value()
 	if tf.AgentText.MaxTokens.Explicit() {
