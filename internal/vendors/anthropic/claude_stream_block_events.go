@@ -68,10 +68,11 @@ func (c *Claude) handleContentBlockDelta(ctx context.Context, deltaToken string)
 	}
 }
 
+// handleInputJSONDelta buffers a tool call's arguments until its block
+// stops. They are not reply text, so nothing is emitted for them.
 func (c *Claude) handleInputJSONDelta(delta Delta) models.CompletionEvent {
-	partial := delta.PartialJSON
-	c.functionJSON += partial
-	return partial
+	c.functionJSON += delta.PartialJSON
+	return models.NoopEvent{}
 }
 
 func (c *Claude) handleContentBlockStop(blockStop string) models.CompletionEvent {

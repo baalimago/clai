@@ -52,3 +52,27 @@ func TestSetupSetsDefaultEnvWhenMissing(t *testing.T) {
 		t.Fatalf("expected DEEPSEEK_API_KEY to be set, got empty")
 	}
 }
+
+func TestSetupUsesConfiguredURL(t *testing.T) {
+	v := Default
+	v.URL = "http://127.0.0.1:9999/chat/completions"
+	t.Setenv("DEEPSEEK_API_KEY", "any-key")
+	if err := v.Setup(); err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+	if v.StreamCompleter.URL != v.URL {
+		t.Fatalf("request URL = %q, want the configured %q", v.StreamCompleter.URL, v.URL)
+	}
+}
+
+func TestSetupDefaultsToChatURL(t *testing.T) {
+	v := Default
+	v.URL = ""
+	t.Setenv("DEEPSEEK_API_KEY", "any-key")
+	if err := v.Setup(); err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+	if v.StreamCompleter.URL != ChatURL {
+		t.Fatalf("request URL = %q, want %q", v.StreamCompleter.URL, ChatURL)
+	}
+}

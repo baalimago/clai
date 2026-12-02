@@ -51,11 +51,11 @@ func TestHandleContentBlockDelta(t *testing.T) {
 		}
 	})
 
-	t.Run("input json delta accumulates the partial json", func(t *testing.T) {
+	t.Run("input json delta accumulates the partial json without emitting it as text", func(t *testing.T) {
 		c := &Claude{}
 		ev := c.handleContentBlockDelta(context.Background(), `data: {"delta":{"type":"input_json_delta","partial_json":"{\"a\":"}}`)
-		if got, ok := ev.(string); !ok || got != `{"a":` {
-			t.Fatalf("got %v (%T)", ev, ev)
+		if _, ok := ev.(models.NoopEvent); !ok {
+			t.Fatalf("got %v (%T), want a NoopEvent: tool arguments are not reply text", ev, ev)
 		}
 		if c.functionJSON != `{"a":` {
 			t.Fatalf("functionJSON = %q", c.functionJSON)
@@ -134,8 +134,8 @@ func TestHandleContentBlockStop(t *testing.T) {
 func TestHandleInputJSONDelta(t *testing.T) {
 	c := &Claude{}
 	ev := c.handleInputJSONDelta(Delta{PartialJSON: `{"a":`})
-	if ev != `{"a":` {
-		t.Fatalf("got %v, want the partial json echoed", ev)
+	if _, ok := ev.(models.NoopEvent); !ok {
+		t.Fatalf("got %v (%T), want a NoopEvent: tool arguments are not reply text", ev, ev)
 	}
 	if c.functionJSON != `{"a":` {
 		t.Fatalf("functionJSON = %q", c.functionJSON)

@@ -33,7 +33,11 @@ func (g *Deepseek) Setup() error {
 	if os.Getenv("DEEPSEEK_API_KEY") == "" {
 		os.Setenv("DEEPSEEK_API_KEY", "deepseek")
 	}
-	err := g.StreamCompleter.Setup("DEEPSEEK_API_KEY", ChatURL, "DEEPSEEK_DEBUG")
+	url := g.URL
+	if url == "" {
+		url = ChatURL
+	}
+	err := g.StreamCompleter.Setup("DEEPSEEK_API_KEY", url, "DEEPSEEK_DEBUG")
 	if err != nil {
 		return diag.Errorf("failed to setup stream completer: %w", err)
 	}
