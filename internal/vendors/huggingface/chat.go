@@ -13,11 +13,12 @@ import (
 type HuggingFaceChat struct {
 	generic.StreamCompleter
 
-	Model       string  `json:"model"`
-	MaxTokens   *int    `json:"max_tokens"`
-	Temperature float64 `json:"temperature"`
-	TopP        float64 `json:"top_p"`
-	URL         string  `json:"url"`
+	Model           string  `json:"model"`
+	ReasoningEffort string  `json:"reasoning_effort"`
+	MaxTokens       *int    `json:"max_tokens"`
+	Temperature     float64 `json:"temperature"`
+	TopP            float64 `json:"top_p"`
+	URL             string  `json:"url"`
 }
 
 var DefaultChat = HuggingFaceChat{
@@ -37,6 +38,7 @@ func (h *HuggingFaceChat) Setup() error {
 	}
 
 	h.StreamCompleter.Model = h.Model
+	h.StreamCompleter.ReasoningEffort = h.ReasoningEffort
 	h.StreamCompleter.MaxTokens = h.MaxTokens
 	h.StreamCompleter.Temperature = &h.Temperature
 	h.StreamCompleter.TopP = &h.TopP

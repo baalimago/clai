@@ -17,6 +17,7 @@ var Default = Ollama{
 type Ollama struct {
 	generic.StreamCompleter
 	Model            string  `json:"model"`
+	ReasoningEffort  string  `json:"reasoning_effort"`
 	FrequencyPenalty float64 `json:"frequency_penalty"`
 	MaxTokens        *int    `json:"max_tokens"` // Use a pointer to allow null value
 	PresencePenalty  float64 `json:"presence_penalty"`
@@ -29,6 +30,7 @@ func (g *Ollama) Setup() error {
 		return err
 	}
 	g.StreamCompleter.Vendor = "ollama"
+	g.StreamCompleter.ReasoningEffort = g.ReasoningEffort
 	g.StreamCompleter.Images = g.ImageCapabilities()
 	return nil
 }

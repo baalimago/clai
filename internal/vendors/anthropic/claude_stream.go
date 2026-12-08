@@ -39,6 +39,7 @@ func (c *Claude) StreamCompletions(ctx context.Context, chat pub_models.Chat) (c
 		return nil, diag.Errorf("failed to construct request: %w", err)
 	}
 	c.amInputTokens, c.amCachedTokens, c.amOutputTokens = 0, 0, 0
+	c.thinkingText, c.thinkingSignature, c.thinkingItems = "", "", nil
 	// The stream reports its own usage; counting first would cost every
 	// step an extra round trip, so it is only done when asked to print.
 	if c.PrintInputCount {
@@ -116,9 +117,19 @@ func (c *Claude) handleStreamResponse(ctx context.Context, resp *http.Response) 
 			resp.Body.Close()
 			close(outChan)
 		}()
-		// A tool call is held until the message ends: its output usage
-		// arrives in the message_delta after the tool block.
-		var pending *pub_models.Call
+		// Tool calls are held until the message ends: their output usage
+		// arrives in the message_delta after the tool blocks.
+		var pending []pub_models.Call
+		emitPending := func() {
+			for i, call := range pending {
+				if i == 0 {
+					call.ReasoningItems = c.thinkingItems
+				}
+				if !emitClaude(ctx, outChan, call) {
+					return
+				}
+			}
+		}
 		// sawEvent is set by the first stream event; a body without one is
 		// not a message stream.
 		sawEvent := false
@@ -126,7 +137,7 @@ func (c *Claude) handleStreamResponse(ctx context.Context, resp *http.Response) 
 			token, err := br.ReadString('\n')
 			if err != nil {
 				if pending != nil {
-					emitClaude(ctx, outChan, *pending)
+					emitPending()
 					return
 				}
 				if errors.Is(err, io.EOF) {
@@ -170,15 +181,15 @@ func (c *Claude) handleStreamResponse(ctx context.Context, resp *http.Response) 
 				summary.Tokens(c.amInputTokens, c.amOutputTokens)
 				record()
 			}
-			if pending != nil {
-				if _, ended := processed.(error); ended {
-					emitClaude(ctx, outChan, *pending)
-					return
-				}
+			if call, isCall := processed.(pub_models.Call); isCall {
+				pending = append(pending, call)
 				continue
 			}
-			if call, isCall := processed.(pub_models.Call); isCall {
-				pending = &call
+			if pending != nil {
+				if _, ended := processed.(error); ended {
+					emitPending()
+					return
+				}
 				continue
 			}
 			if cast, ok := processed.(string); ok && runenv.TraceEnabled(ctx, runenv.SubsystemVendorAnthropic) {

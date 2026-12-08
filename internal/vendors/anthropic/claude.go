@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,15 +27,17 @@ import (
 // This is a version rule and not a model list because a list goes stale at the
 // vendor's next release and silently brings the 400 back (as gpt-6 did for OpenAI).
 type Claude struct {
-	Model              string       `json:"model"`
-	MaxTokens          int          `json:"max_tokens"`
-	URL                string       `json:"url"`
-	AnthropicVersion   string       `json:"anthropic-version"`
-	AnthropicBeta      string       `json:"anthropic-beta"`
-	Temperature        float64      `json:"temperature"`
-	TopP               float64      `json:"top_p"`
-	TopK               int          `json:"top_k"`
-	StopSequences      []string     `json:"stop_sequences"`
+	Model            string   `json:"model"`
+	MaxTokens        int      `json:"max_tokens"`
+	URL              string   `json:"url"`
+	AnthropicVersion string   `json:"anthropic-version"`
+	AnthropicBeta    string   `json:"anthropic-beta"`
+	Temperature      float64  `json:"temperature"`
+	TopP             float64  `json:"top_p"`
+	TopK             int      `json:"top_k"`
+	StopSequences    []string `json:"stop_sequences"`
+	// ReasoningEffort is output_config.effort; empty uses the API default.
+	ReasoningEffort    string       `json:"reasoning_effort"`
 	PrintInputCount    bool         `json:"print_input_count"`
 	client             *http.Client `json:"-"`
 	apiKey             string       `json:"-"`
@@ -45,6 +48,9 @@ type Claude struct {
 	functionID         string                     `json:"-"`
 	functionJSON       string                     `json:"-"`
 	contentBlockType   string                     `json:"-"`
+	thinkingText       string                     `json:"-"`
+	thinkingSignature  string                     `json:"-"`
+	thinkingItems      []pub_models.ReasoningItem `json:"-"`
 	amInputTokens      int                        `json:"-"`
 	amCachedTokens     int                        `json:"-"`
 	amOutputTokens     int                        `json:"-"`
@@ -136,7 +142,8 @@ func ephemeralCache() *cacheControl {
 }
 
 type outputConfig struct {
-	Format outputFormat `json:"format"`
+	Format *outputFormat `json:"format,omitempty"`
+	Effort string        `json:"effort,omitempty"`
 }
 
 type outputFormat struct {
@@ -151,6 +158,17 @@ func (c *Claude) SetResponseFormat(rf *generic.ResponseFormat) {
 }
 
 func (c *Claude) outputConfig() (*outputConfig, error) {
+	format, err := c.outputFormat()
+	if err != nil {
+		return nil, err
+	}
+	if format == nil && c.ReasoningEffort == "" {
+		return nil, nil
+	}
+	return &outputConfig{Format: format, Effort: c.ReasoningEffort}, nil
+}
+
+func (c *Claude) outputFormat() (*outputFormat, error) {
 	rf := c.responseFormat
 	if rf == nil || rf.Type == "" || rf.Type == "text" {
 		return nil, nil
@@ -165,7 +183,7 @@ func (c *Claude) outputConfig() (*outputConfig, error) {
 	if err != nil {
 		return nil, diag.Errorf("anthropic: %w: %w", generic.ErrResponseFormatUnsupported, err)
 	}
-	return &outputConfig{Format: outputFormat{Type: "json_schema", Schema: schema}}, nil
+	return &outputFormat{Type: "json_schema", Schema: schema}, nil
 }
 
 // claudifyMessages converts from 'normal' openai chat format into a format which claud prefers
@@ -181,6 +199,7 @@ func claudifyMessages(msgs []pub_models.Message) []ClaudeConvMessage {
 	if msgs[0].Role == "system" {
 		start = 1
 	}
+	loopStart := currentToolLoopStart(msgs)
 
 	for i := start; i < len(msgs); i++ {
 		msg := msgs[i]
@@ -193,18 +212,21 @@ func claudifyMessages(msgs []pub_models.Message) []ClaudeConvMessage {
 
 		switch {
 		case len(msg.ToolCalls) > 0:
-			toolCallMsg := msg.ToolCalls[0]
-			tmp := make(map[string]any)
-			if toolCallMsg.Inputs != nil {
-				tmp = make(map[string]any)
-				maps.Copy(tmp, *toolCallMsg.Inputs)
+			if i > loopStart {
+				blocks = thinkingBlocks(msg.ReasoningItems)
 			}
-			blocks = []any{ToolUseContentBlock{
-				Type:  "tool_use",
-				ID:    toolCallMsg.ID,
-				Name:  toolCallMsg.Name,
-				Input: &tmp,
-			}}
+			for _, toolCallMsg := range msg.ToolCalls {
+				tmp := make(map[string]any)
+				if toolCallMsg.Inputs != nil {
+					maps.Copy(tmp, *toolCallMsg.Inputs)
+				}
+				blocks = append(blocks, ToolUseContentBlock{
+					Type:  "tool_use",
+					ID:    toolCallMsg.ID,
+					Name:  toolCallMsg.Name,
+					Input: &tmp,
+				})
+			}
 		case msg.Role == "tool" && len(msg.Parts) > 0:
 			role = "user"
 			blocks = []any{ToolResultPartsBlock{
@@ -239,6 +261,31 @@ func claudifyMessages(msgs []pub_models.Message) []ClaudeConvMessage {
 	}
 
 	return ret
+}
+
+// currentToolLoopStart is the index of the last user message. Thinking is
+// replayed only for the turns after it: text-only turns keep none, and the API
+// accepts a history that drops thinking blocks oldest first but not one with a gap.
+func currentToolLoopStart(msgs []pub_models.Message) int {
+	for i, msg := range slices.Backward(msgs) {
+		if msg.Role == "user" {
+			return i
+		}
+	}
+	return -1
+}
+
+func thinkingBlocks(items []pub_models.ReasoningItem) []any {
+	var blocks []any
+	for _, item := range items {
+		switch item.Type {
+		case thinkingBlock:
+			blocks = append(blocks, ThinkingContentBlock{Type: thinkingBlock, Thinking: strings.Join(item.Summary, ""), Signature: item.EncryptedContent})
+		case redactedThinkingBlock:
+			blocks = append(blocks, RedactedThinkingContentBlock{Type: redactedThinkingBlock, Data: item.EncryptedContent})
+		}
+	}
+	return blocks
 }
 
 // claudeParts expects parts to have passed models.CheckImageParts.

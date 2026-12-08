@@ -192,6 +192,36 @@ func TestMapMessage_ReplaysReasoningItemsBeforeFunctionCall(t *testing.T) {
 	}
 }
 
+func TestMapMessage_SkipsOtherVendorsReasoningItems(t *testing.T) {
+	t.Parallel()
+
+	msg := pub_models.Message{
+		Role:      "assistant",
+		ToolCalls: []pub_models.Call{{ID: "call_a", Name: "foo", Function: pub_models.Specification{Name: "foo", Arguments: "{}"}}},
+		ReasoningItems: []pub_models.ReasoningItem{
+			{Type: "thinking", EncryptedContent: "SIG"},
+			{ID: "rs_1", EncryptedContent: "SEALED"},
+		},
+	}
+	items, err := mapMessageToResponsesInputItems(msg, true)
+	if err != nil {
+		t.Fatalf("map: %v", err)
+	}
+	reasoning := 0
+	for _, it := range items {
+		if it.Type != "reasoning" {
+			continue
+		}
+		reasoning++
+		if it.ID != "rs_1" {
+			t.Fatalf("replayed another vendor's item: %#v", it)
+		}
+	}
+	if reasoning != 1 {
+		t.Fatalf("reasoning items replayed = %d, want 1", reasoning)
+	}
+}
+
 // TestMapMessage_ReasoningItemSummaryAlwaysPresent guards the 400 regression:
 // OpenAI requires `summary` to be present as an array on every reasoning input
 // item, even when clai captured no summary text. omitempty must not drop it.

@@ -16,6 +16,7 @@ var Default = Inception{
 type Inception struct {
 	generic.StreamCompleter
 	Model            string  `json:"model"`
+	ReasoningEffort  string  `json:"reasoning_effort"`
 	FrequencyPenalty float64 `json:"frequency_penalty"`
 	MaxTokens        *int    `json:"max_tokens"` // Use a pointer to allow null value
 	PresencePenalty  float64 `json:"presence_penalty"`
@@ -31,6 +32,7 @@ func (g *Inception) Setup() error {
 		return diag.Errorf("failed to setup stream completer: %w", err)
 	}
 	g.StreamCompleter.Model = g.Model
+	g.StreamCompleter.ReasoningEffort = g.ReasoningEffort
 	g.StreamCompleter.FrequencyPenalty = &g.FrequencyPenalty
 	g.StreamCompleter.MaxTokens = g.MaxTokens
 	g.StreamCompleter.Temperature = &g.Temperature

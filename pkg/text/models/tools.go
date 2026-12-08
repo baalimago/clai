@@ -179,10 +179,9 @@ type Call struct {
 	Function         Specification  `json:"function"`
 	ExtraContent     map[string]any `json:"extra_content,omitempty"`
 	ReasoningContent string         `json:"-"`
-	// ReasoningItems are the opaque reasoning items (id + encrypted_content) that
-	// preceded this call in the same Responses turn. They are replayed before the
-	// function call so stateless (store:false) reasoning-model tool loops keep
-	// reasoning continuity. OpenAI-only; empty for other vendors.
+	// ReasoningItems are the opaque reasoning items that preceded this call in the
+	// same turn. They are replayed before the call so stateless tool loops keep
+	// reasoning continuity. Set by OpenAI Responses and Anthropic; empty otherwise.
 	ReasoningItems []ReasoningItem `json:"-"`
 	// ArgumentsErr is set when the model wrote arguments that are not a JSON
 	// object. Such a call runs nothing: its tool result is "ERROR: " and this

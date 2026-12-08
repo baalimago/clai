@@ -45,9 +45,35 @@ type ContentBlockDelta struct {
 }
 
 type ContentBlockSuper struct {
-	Type             string              `json:"type"`
-	Index            int                 `json:"index"`
-	ToolContentBlock ToolUseContentBlock `json:"content_block"`
+	Type             string            `json:"type"`
+	Index            int               `json:"index"`
+	ToolContentBlock StartContentBlock `json:"content_block"`
+}
+
+// StartContentBlock is the content_block of a content_block_start event.
+type StartContentBlock struct {
+	Type      string `json:"type"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Signature string `json:"signature"`
+	Data      string `json:"data"`
+}
+
+const (
+	thinkingBlock         = "thinking"
+	redactedThinkingBlock = "redacted_thinking"
+)
+
+// ThinkingContentBlock is sent back as received: an omitted display leaves Thinking empty.
+type ThinkingContentBlock struct {
+	Type      string `json:"type"`
+	Thinking  string `json:"thinking"`
+	Signature string `json:"signature"`
+}
+
+type RedactedThinkingContentBlock struct {
+	Type string `json:"type"`
+	Data string `json:"data"`
 }
 
 type ToolUseContentBlock struct {

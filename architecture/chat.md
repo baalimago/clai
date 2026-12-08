@@ -93,7 +93,7 @@ Key behaviors:
 - Legacy arrays (`{"type":"image_url","image_url":{"url":"data:<mime>;base64,…"}}`) decode into
   pending `ImagePart`s with origin `user`; a non-data or corrupt URL fails with
   `ErrLegacyImageURL`, and any other part type with `ErrUnknownPartType`.
-- OpenAI's opaque reasoning items (`ReasoningItems`) are held in memory and persisted **out
+- Opaque reasoning items (`ReasoningItems`: OpenAI reasoning items, Anthropic thinking blocks) are held in memory and persisted **out
   of band**, never inlined, so the conversation JSON stays human-readable and portable.
 
 Roles used include `user`, `assistant`, `system`, and tool-related roles (depending on vendor/tooling).
@@ -163,14 +163,18 @@ A surface that shows only text renders an image as its `Message.Describe()` labe
 the text parts of a parts message, joined by newlines; on save the edited text replaces the first
 text part, the other text parts are dropped, and every image keeps its place.
 
-#### Reasoning sidecar (OpenAI Responses)
+#### Reasoning sidecar (OpenAI Responses, Anthropic)
 
 Reasoning-model tool loops on the OpenAI Responses API must replay the model's sealed
-reasoning items to stay coherent while remaining stateless (`store:false`). These opaque
+reasoning items to stay coherent while remaining stateless (`store:false`), and Anthropic
+expects a reply's thinking blocks back unchanged. These opaque
 blobs are stored **out of band**, one file per assistant turn, keyed by response id:
 
 - `<clai-config>/conversations/reasoning/<chatID>/<tool_call_id>.json` (an ordered array of
-  `{id, encrypted_content, summary}` items).
+  `{type, id, encrypted_content, summary}` items). `type` is empty for an OpenAI item and
+  `thinking` or `redacted_thinking` for an Anthropic block, whose `encrypted_content` is its
+  signature or data; each vendor replays only its own items
+  ([streaming.md](./streaming.md#anthropic-thinking-and-tool-calls)).
 
 The first tool-call ID in the assistant turn keys the sidecar. That ID is already part of
 the portable transcript, avoiding an extra OpenAI-specific field in message JSON.

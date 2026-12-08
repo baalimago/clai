@@ -179,6 +179,38 @@ lets the cache hit. A fork runs on the profile's model, so the cache hits when t
 request (`-cm`, `-t`, `-lb`) must be repeated to fork a chat run with them. Claude models reached through OpenRouter stay uncached: the generic layer and the
 `openrouter` vendor have no hook for a top-level body field.
 
+## Reasoning effort
+
+Every text vendor's model config file has a `reasoning_effort` key. Empty sends nothing and the provider's
+default applies; clai does not check the value, because the accepted levels differ per provider and per model
+and the provider's error names them.
+
+| Vendor | Sent as |
+|---|---|
+| `openai` | `reasoning.effort` (Responses) or `reasoning_effort` (Chat Completions), reasoning models only |
+| `anthropic` | `output_config.effort` |
+| `berget`, `deepseek`, `gemini`, `huggingface`, `inception`, `mistral`, `novita`, `ollama`, `openrouter`, `xai` | top-level `reasoning_effort` |
+
+## Anthropic thinking and tool calls
+
+Claude 5 models think on every request, and the API bills the thinking as output even when it returns no
+text for it. The `anthropic` vendor handles it in three ways:
+
+- **Effort.** `reasoning_effort` in the model's config file is sent as `output_config.effort`
+  (`low`, `medium`, `high`, `xhigh`, `max`). Empty sends nothing and the API default applies (`high` on
+  Sonnet 5.5). It is the only control over how much a Claude 5 model thinks.
+- **Thinking is replayed.** Each `thinking` block (its signature, and its text when the API returned any) and
+  each `redacted_thinking` block of a reply rides on the reply's first `pub_models.Call` as a
+  `ReasoningItem` with that `Type`, is stamped onto the assistant turn and persisted in the reasoning
+  sidecar (see [chat.md](./chat.md)). `claudifyMessages` sends the blocks back, unchanged and before the
+  turn's `tool_use` blocks, so the model keeps its reasoning across the steps of a tool loop. Only the turns
+  after the last user message get them: a text-only turn stores no thinking, and the API accepts a history
+  whose oldest thinking blocks are gone but not one with a gap. The first request after a new user message
+  therefore drops the earlier loop's blocks, which rewrites the prompt cache once.
+- **Every tool call of a reply runs.** A reply can hold several `tool_use` blocks. All of them are held until
+  the message ends and then emitted in order, the runner executes them as one assistant turn, and their
+  results go back in one user message.
+
 ## Streaming Loop Responsibilities
 
 The consumer loop (see `internal/text/querier.go`, and chat equivalents) is responsible for:

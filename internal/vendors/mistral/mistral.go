@@ -21,13 +21,14 @@ var Default = Mistral{
 
 type Mistral struct {
 	generic.StreamCompleter
-	Model       string  `json:"model"`
-	URL         string  `json:"url"`
-	TopP        float64 `json:"top_p"`
-	Temperature float64 `json:"temperature"`
-	SafePrompt  bool    `json:"safe_prompt"`
-	MaxTokens   int     `json:"max_tokens"`
-	RandomSeed  int     `json:"random_seed"`
+	Model           string  `json:"model"`
+	ReasoningEffort string  `json:"reasoning_effort"`
+	URL             string  `json:"url"`
+	TopP            float64 `json:"top_p"`
+	Temperature     float64 `json:"temperature"`
+	SafePrompt      bool    `json:"safe_prompt"`
+	MaxTokens       int     `json:"max_tokens"`
+	RandomSeed      int     `json:"random_seed"`
 }
 
 func clean(msg []pub_models.Message) []pub_models.Message {
@@ -93,6 +94,7 @@ func (m *Mistral) Setup() error {
 		return diag.Errorf("failed to setup stream completer: %w", err)
 	}
 	m.StreamCompleter.Model = m.Model
+	m.StreamCompleter.ReasoningEffort = m.ReasoningEffort
 	m.StreamCompleter.MaxTokens = &m.MaxTokens
 	m.StreamCompleter.Temperature = &m.Temperature
 	m.StreamCompleter.TopP = &m.TopP

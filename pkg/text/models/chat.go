@@ -99,12 +99,15 @@ type CompletionTokensDetails struct {
 	RejectedPredictionTokens int `json:"rejected_prediction_tokens"`
 }
 
-// ReasoningItem is an opaque reasoning output item from the OpenAI Responses API.
-// EncryptedContent is sealed by OpenAI: it cannot be read locally and is only
-// meaningful when replayed to the OpenAI Responses API for a reasoning model. It is
-// never sent to other vendors. Persisted out-of-band in a per-chat sidecar so the
-// conversation JSON stays human-readable.
+// ReasoningItem is an opaque reasoning output item: an OpenAI Responses reasoning
+// item (Type empty) or an Anthropic thinking block (Type "thinking" or
+// "redacted_thinking", EncryptedContent its signature or data, Summary its text).
+// EncryptedContent is sealed by the vendor: it cannot be read locally and is only
+// meaningful when replayed to the vendor that produced it. It is never sent to
+// other vendors. Persisted out-of-band in a per-chat sidecar so the conversation
+// JSON stays human-readable.
 type ReasoningItem struct {
+	Type             string   `json:"type,omitempty"`
 	ID               string   `json:"id"`
 	EncryptedContent string   `json:"encrypted_content"`
 	Summary          []string `json:"summary,omitempty"`

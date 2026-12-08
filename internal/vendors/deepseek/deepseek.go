@@ -19,6 +19,7 @@ var Default = Deepseek{
 type Deepseek struct {
 	generic.StreamCompleter
 	Model            string  `json:"model"`
+	ReasoningEffort  string  `json:"reasoning_effort"`
 	FrequencyPenalty float64 `json:"frequency_penalty"`
 	MaxTokens        *int    `json:"max_tokens"` // Use a pointer to allow null value
 	PresencePenalty  float64 `json:"presence_penalty"`
@@ -45,6 +46,7 @@ func (g *Deepseek) Setup() error {
 	// HTTP 200), per worklog 2026-09-05-error-propagation D11/D12.
 	g.StreamCompleter.DecodeError = decodeError
 	g.StreamCompleter.Model = g.Model
+	g.StreamCompleter.ReasoningEffort = g.ReasoningEffort
 	g.StreamCompleter.FrequencyPenalty = &g.FrequencyPenalty
 	g.StreamCompleter.MaxTokens = g.MaxTokens
 	g.StreamCompleter.Temperature = &g.Temperature

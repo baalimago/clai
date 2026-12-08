@@ -31,6 +31,7 @@ var Default = OpenRouter{
 type OpenRouter struct {
 	generic.StreamCompleter
 	Model            string  `json:"model"`
+	ReasoningEffort  string  `json:"reasoning_effort"`
 	FrequencyPenalty float64 `json:"frequency_penalty"`
 	MaxTokens        *int    `json:"max_tokens"`
 	PresencePenalty  float64 `json:"presence_penalty"`
@@ -60,6 +61,7 @@ func (o *OpenRouter) Setup() error {
 	o.StreamCompleter.DecodeChunk = decodeImageChunk
 
 	o.StreamCompleter.Model = o.modelName()
+	o.StreamCompleter.ReasoningEffort = o.ReasoningEffort
 	o.StreamCompleter.FrequencyPenalty = &o.FrequencyPenalty
 	o.StreamCompleter.MaxTokens = o.MaxTokens
 	o.StreamCompleter.PresencePenalty = &o.PresencePenalty

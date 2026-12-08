@@ -20,6 +20,7 @@ var Default = XAI{
 type XAI struct {
 	generic.StreamCompleter
 	Model           string  `json:"model"`
+	ReasoningEffort string  `json:"reasoning_effort"`
 	MaxTokens       *int    `json:"max_tokens"` // Use a pointer to allow null value
 	PresencePenalty float64 `json:"presence_penalty"`
 	Temperature     float64 `json:"temperature"`
@@ -41,6 +42,7 @@ func (g *XAI) Setup() error {
 	// HTTP 200), per worklog 2026-09-05-error-propagation D11/D12.
 	g.StreamCompleter.DecodeError = decodeError
 	g.StreamCompleter.Model = g.Model
+	g.StreamCompleter.ReasoningEffort = g.ReasoningEffort
 	g.StreamCompleter.MaxTokens = g.MaxTokens
 	g.StreamCompleter.Temperature = &g.Temperature
 	g.StreamCompleter.TopP = &g.TopP

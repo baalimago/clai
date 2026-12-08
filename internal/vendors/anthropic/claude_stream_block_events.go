@@ -25,6 +25,11 @@ func (c *Claude) handleContentBlockStart(blockStart string) models.CompletionEve
 	case "tool_use":
 		c.functionName = block.Name
 		c.functionID = block.ID
+	case thinkingBlock:
+		c.thinkingText = ""
+		c.thinkingSignature = block.Signature
+	case redactedThinkingBlock:
+		c.thinkingItems = append(c.thinkingItems, pub_models.ReasoningItem{Type: redactedThinkingBlock, EncryptedContent: block.Data})
 	}
 	return models.NoopEvent{}
 }
@@ -60,8 +65,10 @@ func (c *Claude) handleContentBlockDelta(ctx context.Context, deltaToken string)
 	case "input_json_delta":
 		return c.handleInputJSONDelta(delta)
 	case "thinking_delta":
+		c.thinkingText += delta.Thinking
 		return models.ReasoningEvent{Content: delta.Thinking}
 	case "signature_delta":
+		c.thinkingSignature += delta.Signature
 		return models.NoopEvent{}
 	default:
 		return fmt.Errorf("unexpected delta type: %v", delta.Type)
@@ -87,6 +94,8 @@ func (c *Claude) handleContentBlockStop(blockStop string) models.CompletionEvent
 	}
 
 	switch c.contentBlockType {
+	case thinkingBlock:
+		c.keepThinkingBlock()
 	case "tool_use":
 		var inputs pub_models.Input
 		// A tool_use block without input deltas takes no arguments.
@@ -106,4 +115,17 @@ func (c *Claude) handleContentBlockStop(blockStop string) models.CompletionEvent
 		}
 	}
 	return models.NoopEvent{}
+}
+
+// keepThinkingBlock stores a finished thinking block for replay. The API only
+// accepts a block back with its signature, so an unsigned one is dropped.
+func (c *Claude) keepThinkingBlock() {
+	if c.thinkingSignature != "" {
+		item := pub_models.ReasoningItem{Type: thinkingBlock, EncryptedContent: c.thinkingSignature}
+		if c.thinkingText != "" {
+			item.Summary = []string{c.thinkingText}
+		}
+		c.thinkingItems = append(c.thinkingItems, item)
+	}
+	c.thinkingText, c.thinkingSignature = "", ""
 }

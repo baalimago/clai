@@ -657,6 +657,9 @@ func mapMessageToResponsesInputItems(msg pub_models.Message, includeReasoning bo
 		// on the Responses path — the items are opaque and OpenAI-specific.
 		if includeReasoning {
 			for _, ri := range msg.ReasoningItems {
+				if ri.Type != "" {
+					continue
+				}
 				// summary must always be present as an array on a reasoning input
 				// item (empty when we captured none), so build a non-nil slice and
 				// attach it by pointer.

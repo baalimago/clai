@@ -19,6 +19,7 @@ var Default = Gemini{
 type Gemini struct {
 	generic.StreamCompleter
 	Model           string  `json:"model"`
+	ReasoningEffort string  `json:"reasoning_effort"`
 	MaxTokens       *int    `json:"max_tokens"` // Use a pointer to allow null value
 	PresencePenalty float64 `json:"presence_penalty"`
 	Temperature     float64 `json:"temperature"`
@@ -37,6 +38,7 @@ func (g *Gemini) Setup() error {
 		return diag.Errorf("failed to setup stream completer: %w", err)
 	}
 	g.StreamCompleter.Model = g.Model
+	g.StreamCompleter.ReasoningEffort = g.ReasoningEffort
 	g.StreamCompleter.MaxTokens = g.MaxTokens
 	g.StreamCompleter.Temperature = &g.Temperature
 	g.StreamCompleter.TopP = &g.TopP
