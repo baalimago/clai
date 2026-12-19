@@ -403,8 +403,8 @@ func openRouterImageEmitter(t *testing.T, srv *emitterServer) *openrouter.OpenRo
 	})
 }
 
-func modalityCacheFile(dir, model string) string {
-	sum := sha256.Sum256([]byte(model))
+func modalityCacheFile(dir, baseURL, model string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSuffix(baseURL, "/") + "\x00" + model))
 	return filepath.Join(dir, "openrouter-modalities", hex.EncodeToString(sum[:])+".json")
 }
 
@@ -424,7 +424,7 @@ func TestOpenRouterModalities_DefaultLookup(t *testing.T) {
 	if body := srv.onePost(t); !bytes.Contains(body, []byte(`"modalities":["image","text"]`)) {
 		t.Fatalf("body lacks the image modalities: %s", body)
 	}
-	cached, err := os.ReadFile(modalityCacheFile(cache, openRouterImageModel))
+	cached, err := os.ReadFile(modalityCacheFile(cache, srv.url, openRouterImageModel))
 	if err != nil {
 		t.Fatalf("read cache file: %v", err)
 	}

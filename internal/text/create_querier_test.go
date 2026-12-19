@@ -1,9 +1,15 @@
 package text
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/baalimago/clai/internal/vendors/anthropic"
@@ -193,6 +199,102 @@ func TestSelectTextQuerier_OpenRouterPrefix(t *testing.T) {
 	}
 	if configDir := typed.Model.URL; configDir == "" {
 		t.Fatal("expected openrouter model url to be set")
+	}
+}
+
+func TestSelectTextQuerier_OpenRouterCatalogUsesConfiguredEndpoint(t *testing.T) {
+	t.Setenv("CLAI_DISABLE_COST_ERR_LOG_GOROUTINE", "1")
+	t.Setenv("OPENROUTER_API_KEY", "k")
+	var catalogs atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models" {
+			t.Errorf("request path = %q, want /api/v1/models", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		catalogs.Add(1)
+		fmt.Fprint(w, `{"data":[{"id":"fixture/model","pricing":{"prompt":"0.1","completion":"0.2","input_cache_read":"0.01"}}]}`)
+	}))
+	defer srv.Close()
+
+	confDir := t.TempDir()
+	conf := Configurations{Model: "or:fixture/model", ConfigDir: confDir, Out: &strings.Builder{}}
+	defaults := openrouter.Default
+	defaults.Model = conf.Model
+	defaults.URL = srv.URL + "/api/v1/chat/completions"
+	writeModelPriceFixture(t, conf, defaults)
+	configPath := filepath.Join(confDir, "openrouter_chat_fixture_model.json")
+	b, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal(b, &config); err != nil {
+		t.Fatal(err)
+	}
+	delete(config, "price")
+	b, err = json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	q, err := selectTextQuerier(t.Context(), conf)
+	if err != nil {
+		t.Fatalf("selectTextQuerier: %v", err)
+	}
+	waitForQuerierCosts(t, q)
+	if got := catalogs.Load(); got != 1 {
+		t.Fatalf("catalog requests = %d, want 1 through the configured endpoint", got)
+	}
+	typed := q.(*Querier[*openrouter.OpenRouter])
+	if typed.Model.StreamCompleter.URL != defaults.URL {
+		t.Fatalf("chat URL = %q, want %q", typed.Model.StreamCompleter.URL, defaults.URL)
+	}
+}
+
+func TestSelectTextQuerier_OpenRouterInvalidCatalogURLDegradesCost(t *testing.T) {
+	t.Setenv("CLAI_DISABLE_COST_ERR_LOG_GOROUTINE", "1")
+	t.Setenv("OPENROUTER_API_KEY", "k")
+	confDir := t.TempDir()
+	configPath := filepath.Join(confDir, "openrouter_chat_fixture_model.json")
+	config := `{"model":"or:fixture/model","URL":"http://127.0.0.1:9999/api/v1/chat/completions","url":"not a url"}`
+	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	warnings := make(chan string, 2)
+	conf := Configurations{
+		Model:     "or:fixture/model",
+		ConfigDir: confDir,
+		Out:       &strings.Builder{},
+		CostWarnf: func(format string, args ...any) {
+			warnings <- fmt.Sprintf(format, args...)
+		},
+	}
+
+	q, err := selectTextQuerier(t.Context(), conf)
+	if err != nil {
+		t.Fatalf("selectTextQuerier: %v", err)
+	}
+	waitForQuerierCosts(t, q)
+	if len(warnings) != 1 {
+		t.Fatalf("warnings = %d, want the catalog construction warning", len(warnings))
+	}
+	if warning := <-warnings; !strings.Contains(warning, "failed to init catalog fetcher") {
+		t.Fatalf("warning = %q, want the catalog construction failure", warning)
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := fields["price_unavailable_at"]; found {
+		t.Fatalf("a failed catalog construction reached the price lookup: %s", data)
 	}
 }
 

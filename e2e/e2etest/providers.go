@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,29 +137,6 @@ func (p *CachingProvider) WriteOpenRouterModel(t testing.TB, confDir, model stri
 	t.Helper()
 	t.Setenv("OPENROUTER_API_KEY", "stub-key")
 	p.writeConfig(t, confDir, "openrouter_chat_"+strings.ReplaceAll(model, "/", "_"), model, "/api/v1/chat/completions")
-	target, err := url.Parse(p.url)
-	if err != nil {
-		t.Fatalf("parse stand-in url: %v", err)
-	}
-	original := http.DefaultTransport
-	http.DefaultTransport = hostRewrite{base: original, from: "openrouter.ai", to: target.Host}
-	t.Cleanup(func() { http.DefaultTransport = original })
-}
-
-type hostRewrite struct {
-	base     http.RoundTripper
-	from, to string
-}
-
-func (h hostRewrite) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.URL.Hostname() != h.from {
-		return h.base.RoundTrip(r)
-	}
-	out := r.Clone(r.Context())
-	out.URL.Scheme = "http"
-	out.URL.Host = h.to
-	out.Host = h.to
-	return h.base.RoundTrip(out)
 }
 
 func (p *CachingProvider) writeConfig(t testing.TB, confDir, name, model, route string) {
