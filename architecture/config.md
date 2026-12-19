@@ -156,10 +156,10 @@ whole foreign corpus on every listing with no way to learn why, while the same
 fault under `chat continue` announced itself. See
 `architecture/continue-from-claudex.md`.
 
-The OpenRouter completer caches each model's output modalities in
-`<cache>/openrouter-modalities/<sha256 of the model id>.json`, a JSON array such as
-`["image","text"]`. An entry never expires; delete it to refetch. A failed fetch is
-never cached, and an unusable cache directory only makes every lookup fetch.
+The OpenRouter completer caches each endpoint and model's output modalities in
+`<cache>/openrouter-modalities/<sha256 of the normalized base URL and model id>.json`,
+a JSON array such as `["image","text"]`. An entry never expires; delete it to refetch.
+A failed fetch is never cached, and an unusable cache directory only makes every lookup fetch.
 
 ### 2) Model-specific vendor configs
 

@@ -14,18 +14,32 @@ import (
 	"github.com/baalimago/clai/internal/runenv"
 )
 
-const modelsEndpoint = "https://openrouter.ai/api/v1/models"
+const modelsPath = "/api/v1/models"
+
+func catalogURL(chatURL string) (string, error) {
+	base, found := strings.CutSuffix(chatURL, chatPath)
+	if !found {
+		return "", diag.Errorf("%w: %q does not end in %s", errNoCatalogURL, chatURL, chatPath)
+	}
+	return strings.TrimSuffix(base, "/") + modelsPath, nil
+}
 
 type OpenRouterModelCatalog struct {
 	// keyLength is all a trace shows of the api key: diagnostics reach
 	// callers' Reporters, so no part of the key is in them.
 	keyLength   int
+	modelsURL   string
 	fetchModels func(context.Context) ([]Model, error)
 }
 
-func NewModelCatalog(apiKey string) (OpenRouterModelCatalog, error) {
+func NewModelCatalog(apiKey, chatURL string) (OpenRouterModelCatalog, error) {
+	modelsURL, err := catalogURL(chatURL)
+	if err != nil {
+		return OpenRouterModelCatalog{}, err
+	}
 	cat := OpenRouterModelCatalog{
 		keyLength: len(apiKey),
+		modelsURL: modelsURL,
 	}
 	cat.fetchModels = cat.liveFetchModels
 	return cat, nil
@@ -34,11 +48,7 @@ func NewModelCatalog(apiKey string) (OpenRouterModelCatalog, error) {
 func (c OpenRouterModelCatalog) liveFetchModels(
 	ctx context.Context,
 ) ([]Model, error) {
-	resp, err := http.Get(modelsEndpoint)
-	if err != nil {
-		return nil, diag.Errorf("fetch openrouter models: %w", err)
-	}
-	return decodeCatalog(resp)
+	return fetchCatalog(ctx, http.DefaultClient, c.modelsURL)
 }
 
 // decodeCatalog reads and closes a GET /api/v1/models response.

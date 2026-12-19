@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,17 +28,22 @@ type ModalityLookup func(ctx context.Context, model string) ([]string, error)
 //  1. It returns architecture.output_modalities for the model from
 //     GET <baseURL>/api/v1/models.
 //  2. A successful answer is cached in <cacheDir>/openrouter-modalities/<sha256 of the
-//     model id>.json, with no expiry, so each model costs one catalog fetch per machine. A fetch
-//     failure is never cached (memory: an error is not a fact about the file).
+//     normalized base URL and model id>.json, with no expiry, so each endpoint and model costs
+//     one catalog fetch per machine. A fetch failure is never cached (memory: an error is not
+//     a fact about the file).
 //  3. A model missing from the catalog fails with ErrModelNotInCatalog, and that is
 //     not cached either.
 func CatalogModalities(baseURL, cacheDir string, client *http.Client) ModalityLookup {
-	cache := modalityCache{dir: cacheDir}
+	modelsURL, err := catalogURL(baseURL + chatPath)
+	if err != nil {
+		return func(context.Context, string) ([]string, error) { return nil, err }
+	}
+	cache := modalityCache{dir: cacheDir, baseURL: normalizeBaseURL(baseURL)}
 	return func(ctx context.Context, model string) ([]string, error) {
 		if modalities, err := cache.load(model); err == nil {
 			return modalities, nil
 		}
-		catalog, err := fetchCatalog(ctx, client, baseURL+"/api/v1/models")
+		catalog, err := fetchCatalog(ctx, client, modelsURL)
 		if err != nil {
 			return nil, err
 		}
@@ -62,16 +68,26 @@ var errNoCatalogURL = errors.New("no openrouter catalog beside the chat URL")
 // catalogLookup is ModalityLookup.1. The catalog sits beside the chat endpoint, so a
 // chat URL that does not end in chatPath has none.
 func (o *OpenRouter) catalogLookup() ModalityLookup {
-	base, found := strings.CutSuffix(o.StreamCompleter.URL, chatPath)
-	if !found {
-		err := diag.Errorf("%w: %q does not end in %s", errNoCatalogURL, o.StreamCompleter.URL, chatPath)
+	modelsURL, err := catalogURL(o.StreamCompleter.URL)
+	if err != nil {
 		return func(context.Context, string) ([]string, error) { return nil, err }
 	}
+	base := strings.TrimSuffix(modelsURL, modelsPath)
 	cacheDir, err := utils.GetClaiCacheDir()
 	if err != nil {
 		cacheDir = "" // ModalityLookup.2
 	}
 	return CatalogModalities(base, cacheDir, http.DefaultClient)
+}
+
+func normalizeBaseURL(baseURL string) string {
+	parsed, err := url.Parse(strings.TrimSuffix(baseURL, "/"))
+	if err != nil {
+		return strings.TrimSuffix(baseURL, "/")
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	parsed.Host = strings.ToLower(parsed.Host)
+	return strings.TrimSuffix(parsed.String(), "/")
 }
 
 func fetchCatalog(ctx context.Context, client *http.Client, url string) ([]Model, error) {
@@ -88,14 +104,17 @@ func fetchCatalog(ctx context.Context, client *http.Client, url string) ([]Model
 
 var errUncached = errors.New("modality cache disabled")
 
-// modalityCache holds one answer per model; an empty dir caches nothing.
-type modalityCache struct{ dir string }
+// modalityCache holds one answer per endpoint and model; an empty dir caches nothing.
+type modalityCache struct {
+	dir     string
+	baseURL string
+}
 
 func (c modalityCache) path(model string) (string, error) {
 	if c.dir == "" {
 		return "", errUncached
 	}
-	sum := sha256.Sum256([]byte(model))
+	sum := sha256.Sum256([]byte(c.baseURL + "\x00" + model))
 	return filepath.Join(c.dir, "openrouter-modalities", hex.EncodeToString(sum[:])+".json"), nil
 }
 

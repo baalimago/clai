@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -14,7 +17,7 @@ import (
 
 func TestNewModelCatalog(t *testing.T) {
 	t.Run("default", func(t *testing.T) {
-		cat, err := NewModelCatalog("sk-or-v1-abcdefgh")
+		cat, err := NewModelCatalog("sk-or-v1-abcdefgh", ChatURL)
 		if err != nil {
 			t.Fatalf("NewModelCatalog: %v", err)
 		}
@@ -24,7 +27,7 @@ func TestNewModelCatalog(t *testing.T) {
 	})
 
 	t.Run("debug trace redacts the key", func(t *testing.T) {
-		cat, err := NewModelCatalog("sk-or-v1-abcdefgh")
+		cat, err := NewModelCatalog("sk-or-v1-abcdefgh", ChatURL)
 		if err != nil {
 			t.Fatalf("NewModelCatalog: %v", err)
 		}
@@ -41,6 +44,39 @@ func TestNewModelCatalog(t *testing.T) {
 			t.Errorf("debug diagnostics = %q, want the key's length and no part of the key", got)
 		}
 	})
+}
+
+func TestModelCatalogUsesConfiguredEndpoint(t *testing.T) {
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/models" {
+			t.Errorf("request = %s %s, want GET /api/v1/models", r.Method, r.URL.Path)
+		}
+		fmt.Fprint(w, `{"data":[{"id":"fixture/model","pricing":{"prompt":"0.1","completion":"0.2","input_cache_read":"0.01"}}]}`)
+	}))
+	defer srv.Close()
+
+	cat, err := NewModelCatalog("key", srv.URL+"/api/v1/chat/completions")
+	if err != nil {
+		t.Fatalf("NewModelCatalog: %v", err)
+	}
+	price, err := cat.FetchModel(t.Context(), "fixture/model")
+	if err != nil {
+		t.Fatalf("FetchModel: %v", err)
+	}
+	if requests != 1 {
+		t.Fatalf("catalog requests = %d, want 1", requests)
+	}
+	if price.InputUSDPerToken != 0.1 || price.OutputUSDPerToken != 0.2 || price.InputCachedUSDPerToken != 0.01 {
+		t.Fatalf("price = %+v", price)
+	}
+}
+
+func TestModelCatalogRejectsEndpointWithoutCatalog(t *testing.T) {
+	if _, err := NewModelCatalog("key", "http://127.0.0.1:9999/custom"); !errors.Is(err, errNoCatalogURL) {
+		t.Fatalf("NewModelCatalog error = %v, want errNoCatalogURL", err)
+	}
 }
 
 func TestFetchModelErrors(t *testing.T) {

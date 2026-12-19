@@ -29,15 +29,15 @@ var Default = OpenRouter{
 }
 
 type OpenRouter struct {
-	generic.StreamCompleter
-	Model            string  `json:"model"`
-	ReasoningEffort  string  `json:"reasoning_effort"`
-	FrequencyPenalty float64 `json:"frequency_penalty"`
-	MaxTokens        *int    `json:"max_tokens"`
-	PresencePenalty  float64 `json:"presence_penalty"`
-	Temperature      float64 `json:"temperature"`
-	TopP             float64 `json:"top_p"`
-	URL              string  `json:"url"`
+	generic.StreamCompleter `json:"-"`
+	Model                   string  `json:"model"`
+	ReasoningEffort         string  `json:"reasoning_effort"`
+	FrequencyPenalty        float64 `json:"frequency_penalty"`
+	MaxTokens               *int    `json:"max_tokens"`
+	PresencePenalty         float64 `json:"presence_penalty"`
+	Temperature             float64 `json:"temperature"`
+	TopP                    float64 `json:"top_p"`
+	URL                     string  `json:"url"`
 	// Modalities reports the model's output modalities; nil reads the catalog.
 	Modalities ModalityLookup `json:"-"`
 
@@ -50,7 +50,11 @@ type modalityAnswer struct {
 }
 
 func (o *OpenRouter) Setup() error {
-	err := o.StreamCompleter.Setup("OPENROUTER_API_KEY", ChatURL, "DEBUG_OPENROUTER")
+	url := o.URL
+	if url == "" {
+		url = ChatURL
+	}
+	err := o.StreamCompleter.Setup("OPENROUTER_API_KEY", url, "DEBUG_OPENROUTER")
 	if err != nil {
 		return diag.Errorf("failed to setup stream completer: %w", err)
 	}
@@ -80,6 +84,11 @@ func (o *OpenRouter) Setup() error {
 
 func (o *OpenRouter) modelName() string {
 	return strings.TrimPrefix(o.Model, "or:")
+}
+
+// CompletionURL is the endpoint Setup configured, including its fallback.
+func (o *OpenRouter) CompletionURL() string {
+	return o.StreamCompleter.URL
 }
 
 func (o *OpenRouter) RegisterTool(tool pub_models.LLMTool) {

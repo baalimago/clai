@@ -48,8 +48,8 @@ func serveCatalog(t *testing.T) *catalogServer {
 	return s
 }
 
-func cacheFile(dir, model string) string {
-	sum := sha256.Sum256([]byte(model))
+func cacheFile(dir, baseURL, model string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSuffix(baseURL, "/") + "\x00" + model))
 	return filepath.Join(dir, "openrouter-modalities", hex.EncodeToString(sum[:])+".json")
 }
 
@@ -77,7 +77,7 @@ func TestCatalogModalities(t *testing.T) {
 	if n := srv.fetches.Load(); n != 1 {
 		t.Fatalf("fetches across two calls and two lookups = %d, want 1", n)
 	}
-	if _, err := os.Stat(cacheFile(cache, imageModel)); err != nil {
+	if _, err := os.Stat(cacheFile(cache, srv.url, imageModel)); err != nil {
 		t.Fatalf("cache file: %v", err)
 	}
 	assertModalities(t, lookup, "anthropic/claude-haiku-4.5", []string{"text"})
@@ -92,7 +92,7 @@ func TestCatalogModalities(t *testing.T) {
 		if n := srv.fetches.Load() - before; n != 2 {
 			t.Fatalf("fetches = %d, want 2", n)
 		}
-		if _, err := os.Stat(cacheFile(cache, "nobody/nothing")); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(cacheFile(cache, srv.url, "nobody/nothing")); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("a missing model was cached: %v", err)
 		}
 	})
@@ -103,7 +103,7 @@ func TestCatalogModalities(t *testing.T) {
 		if _, err := lookup(context.Background(), model); err == nil {
 			t.Fatal("lookup on a failing server = nil error")
 		}
-		if _, err := os.Stat(cacheFile(cache, model)); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(cacheFile(cache, srv.url, model)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("a fetch failure was cached: %v", err)
 		}
 		srv.status.Store(http.StatusOK)
@@ -124,7 +124,7 @@ func TestCatalogModalities(t *testing.T) {
 	})
 
 	t.Run("corrupt cache file is refetched", func(t *testing.T) {
-		if err := os.WriteFile(cacheFile(cache, imageModel), []byte("{"), 0o600); err != nil {
+		if err := os.WriteFile(cacheFile(cache, srv.url, imageModel), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		before := srv.fetches.Load()
@@ -149,6 +149,27 @@ func TestCatalogModalities(t *testing.T) {
 			t.Fatal("lookup over a malformed URL = nil error")
 		}
 	})
+}
+
+func TestCatalogModalitiesCacheIsEndpointScoped(t *testing.T) {
+	const model = "fixture/model"
+	imageServer := serveCatalog(t)
+	textServer := serveCatalog(t)
+	imageBody := []byte(`{"data":[{"id":"fixture/model","architecture":{"output_modalities":["image","text"]}}]}`)
+	textBody := []byte(`{"data":[{"id":"fixture/model","architecture":{"output_modalities":["text"]}}]}`)
+	imageServer.body.Store(&imageBody)
+	textServer.body.Store(&textBody)
+	cache := t.TempDir()
+
+	assertModalities(t, CatalogModalities(imageServer.url, cache, http.DefaultClient), model, []string{"image", "text"})
+	assertModalities(t, CatalogModalities(imageServer.url+"/", cache, http.DefaultClient), model, []string{"image", "text"})
+	assertModalities(t, CatalogModalities(textServer.url, cache, http.DefaultClient), model, []string{"text"})
+	if got := imageServer.fetches.Load(); got != 1 {
+		t.Fatalf("image endpoint fetches = %d, want 1", got)
+	}
+	if got := textServer.fetches.Load(); got != 1 {
+		t.Fatalf("text endpoint fetches = %d, want 1", got)
+	}
 }
 
 // Proves ModalityLookup.1: a chat URL with no catalog beside it sends nothing to it.

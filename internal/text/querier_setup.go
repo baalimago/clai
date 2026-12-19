@@ -322,7 +322,11 @@ func NewQuerier[C models.StreamCompleter](ctx context.Context, userConf Configur
 	if fetcher == nil {
 		openrouterAPIKey := os.Getenv("OPENROUTER_API_KEY")
 		if openrouterAPIKey != "" {
-			openrouterCatalogFetcher, err := openrouter.NewModelCatalog(openrouterAPIKey)
+			chatURL := openrouter.ChatURL
+			if configured, ok := any(modelConf).(interface{ CompletionURL() string }); ok {
+				chatURL = configured.CompletionURL()
+			}
+			openrouterCatalogFetcher, err := openrouter.NewModelCatalog(openrouterAPIKey, chatURL)
 			if err != nil {
 				// Cost accounting is ambient capability, not something the caller
 				// named; a catalog that fails to init degrades the run's price
@@ -330,7 +334,9 @@ func NewQuerier[C models.StreamCompleter](ctx context.Context, userConf Configur
 				// 2026-09-05-error-propagation, S9).
 				costWarnf("found OPENROUTER_API_KEY but failed to init catalog fetcher: %v", err)
 			}
-			fetcher = openrouterCatalogFetcher
+			if err == nil {
+				fetcher = openrouterCatalogFetcher
+			}
 		}
 	}
 	costManager := new(cost.NewManager(fetcher, modelVersion, configPath))
