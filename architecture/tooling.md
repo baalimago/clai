@@ -386,6 +386,13 @@ orchestrating profile names it pinned in `"skills"` and its prompt says to
 `load_skill` it before the first worker, so the prompt keeps only its own
 workers' tools and briefs.
 
+A second skill, `examples/skills/clai-ask-session/SKILL.md`
+(`cchub:clai/clai-ask-session`), tells an agent how to ask a past chat a
+question. `clai chat fork <id> <question>` with `-ro -summarize=false -t
+<read tools>` gives the prompt to a copy of the chat, which carries the
+whole transcript, the profile and the model. The original chat stays as it
+was, and the fork's new id is reported on stderr.
+
 - **Reply-only.** `-reply-only` (`-ro`) sends the raw transcript (tool calls,
   tool output, reasoning) to stderr through `Querier.transcriptOut`, so a
   worker's stdout is its reply alone. On a non-terminal stdout a step's
