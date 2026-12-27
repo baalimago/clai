@@ -8,7 +8,7 @@ Test coverage: 92.5% 😍👌
   <img src="img/clai-logo.png" alt="clai logo" width="112">
   </a>
   <h2>&gt;|✦ Command Line Artificial Intelligence</h2>
-  <p><code>clai</code> (<i>/klaɪ/</i>, like "cli" in "<b>cli</b>mate") is a unix-like command line agentic harness with batteries hosted online.</p>
+  <p><code>clai</code> (<i>/klaɪ/</i>, like "cli" in "<b>cli</b>mate") is a unix-like command line agentic harness, batteries not included. The intend user is one who wants full control over their agentic usage, in the terminal or as SDK.</p>
 </div>
 
 ### Get started
@@ -42,7 +42,6 @@ See <a href="https://www.clai.chat">clai.chat</a> for details on usecase of all 
   <p>Eleven acts in one shell session, each explained in <a href="./examples.md#showcase">examples</a>.</p>
 </div>
 
-
 ## Features
 
 - **[Shell context injection](./architecture/shell-context.md)** - Inject shell context into the system prompt via configurable templates.
@@ -64,19 +63,19 @@ See [examples](./examples.md) for additional info and [clai.chat](https://www.cl
 
 ## Featured supported vendors
 
-| Vendor      | Environment Variable | Models                                                                                                                                                             |
-| ----------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Jev         | `TYPESAFE_API_KEY`   | [System One](https://docs.typesafe.ai/api) decisions through `clai decide`, model `jev-latest`                                                                    |
-| OpenRouter  | `OPENROUTER_API_KEY` | [Text models](https://openrouter.ai/models), [image models](https://openrouter.ai/models?output_modalities=image), use prefix `or:`                              |
-| Ollama      | `OLLAMA_API_KEY`     | Use format `ollama:` (defaults to llama3), server defaults to localhost:11434                                                                                      |
-| Mistral     | `MISTRAL_API_KEY`    | [Text models](https://docs.mistral.ai/getting-started/models/)                                                                                                     |
-| OpenAI      | `OPENAI_API_KEY`     | [Text models](https://platform.openai.com/docs/models), [photo models](https://platform.openai.com/docs/models/dall-e)                                             |
-| DeepSeek    | `DEEPSEEK_API_KEY`   | [Text models](https://api-docs.deepseek.com/quick_start/pricing), key is optional, no prefix (defaults to `deepseek-flash`)                                         |
-| Gemini      | `GEMINI_API_KEY`     | [Text models](https://ai.google.dev/gemini-api/docs/models), [photo models](https://ai.google.dev/gemini-api/docs/image-generation#image_generation_text-to-image) |
-| Anthropic   | `ANTHROPIC_API_KEY`  | [Text models](https://platform.claude.com/docs/en/about-claude/models/overview)                                                                                    |
-
+| Vendor     | Environment Variable | Models                                                                                                                                                             |
+| ---------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Jev        | `TYPESAFE_API_KEY`   | [System One](https://docs.typesafe.ai/api) decisions through `clai decide`, model `jev-latest`                                                                     |
+| OpenRouter | `OPENROUTER_API_KEY` | [Text models](https://openrouter.ai/models), [image models](https://openrouter.ai/models?output_modalities=image), use prefix `or:`                                |
+| Ollama     | `OLLAMA_API_KEY`     | Use format `ollama:` (defaults to llama3), server defaults to localhost:11434                                                                                      |
+| Mistral    | `MISTRAL_API_KEY`    | [Text models](https://docs.mistral.ai/getting-started/models/)                                                                                                     |
+| OpenAI     | `OPENAI_API_KEY`     | [Text models](https://platform.openai.com/docs/models), [photo models](https://platform.openai.com/docs/models/dall-e)                                             |
+| DeepSeek   | `DEEPSEEK_API_KEY`   | [Text models](https://api-docs.deepseek.com/quick_start/pricing), key is optional, no prefix (defaults to `deepseek-flash`)                                        |
+| Gemini     | `GEMINI_API_KEY`     | [Text models](https://ai.google.dev/gemini-api/docs/models), [photo models](https://ai.google.dev/gemini-api/docs/image-generation#image_generation_text-to-image) |
+| Anthropic  | `ANTHROPIC_API_KEY`  | [Text models](https://platform.claude.com/docs/en/about-claude/models/overview)                                                                                    |
 
 <sub>Moved but never forgotten:</sub>
+
 <div align="center">
   <img src="img/banner.jpg" alt="The clai gopher">
 </div>
