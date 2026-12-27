@@ -362,6 +362,108 @@ func TestQuerySummary_noChatRowWithoutSave(t *testing.T) {
 	}
 }
 
+// replyOnlyQuerier is a -ro querier over an echoing model that saves its
+// conversation.
+func replyOnlyQuerier(t *testing.T, printed *strings.Builder) *Querier[*MockQuerier] {
+	t.Helper()
+	q := answeringQuerier(t, printed)
+	q.transcriptToStderr = true
+	q.shouldSaveReply = true
+	confDir := t.TempDir()
+	seedEmptyChatIndex(t, confDir)
+	q.configDir = confDir
+	return q
+}
+
+// Under -ro the caller reading the reply off stdout needs the conversation id
+// on stderr, in one stable line, even with the summary off.
+func TestQuerier_ReplyOnlyNamesTheChatOnce(t *testing.T) {
+	var printed, errOut strings.Builder
+	q := replyOnlyQuerier(t, &printed)
+	q.errOut = &errOut
+	chat := pub_models.Chat{ID: "0198f2c4", Messages: []pub_models.Message{{Role: "user", Content: "hello"}}}
+
+	if _, err := q.TextQuery(t.Context(), chat); err != nil {
+		t.Fatalf("TextQuery: %v", err)
+	}
+	if got := strings.Count(errOut.String(), "chat 0198f2c4"); got != 1 {
+		t.Fatalf("-ro stderr carries %d chat id lines, want one: %q", got, errOut.String())
+	}
+	if strings.Contains(printed.String(), "chat 0198f2c4") {
+		t.Fatalf("-ro stdout holds the chat id: %q", printed.String())
+	}
+}
+
+// A summary printed on stderr already names the chat, so -ro adds nothing.
+func TestQuerier_ReplyOnlyDoesNotRepeatTheSummaryChatRow(t *testing.T) {
+	var printed, errOut strings.Builder
+	q := replyOnlyQuerier(t, &printed)
+	q.Raw = true
+	q.errOut = &errOut
+	q.EnableQuerySummary()
+	chat := pub_models.Chat{ID: "0198f2c4", Messages: []pub_models.Message{{Role: "user", Content: "hello"}}}
+
+	if _, err := q.TextQuery(t.Context(), chat); err != nil {
+		t.Fatalf("TextQuery: %v", err)
+	}
+	if !strings.Contains(errOut.String(), "  chat    0198f2c4") {
+		t.Fatalf("stderr lacks the summary chat row: %q", errOut.String())
+	}
+	if strings.Contains(errOut.String(), "chat 0198f2c4\n") {
+		t.Fatalf("-ro repeated the summary's chat id: %q", errOut.String())
+	}
+}
+
+// -ro with -qs on a terminal prints the summary rows on stdout, so stderr
+// still carries the chat id line: a caller reading stderr alone finds it.
+func TestQuerier_ReplyOnlyNamesTheChatWhenTheSummaryGoesToStdout(t *testing.T) {
+	var printed, errOut strings.Builder
+	q := replyOnlyQuerier(t, &printed)
+	q.errOut = &errOut
+	q.EnableQuerySummary()
+	// A terminal session: the summary prints below the answer on stdout, and
+	// the rolling viewport is what sends it there. Without these the fixture
+	// reports a non-terminal output and the summary goes to stderr.
+	q.outputModeKnown = true
+	q.outputIsTerminal = true
+	if q.summaryPrintsToStderr() {
+		t.Fatal("summaryPrintsToStderr() = true, want a terminal summary on stdout")
+	}
+	chat := pub_models.Chat{ID: "0198f2c4", Messages: []pub_models.Message{{Role: "user", Content: "hello"}}}
+
+	if _, err := q.TextQuery(t.Context(), chat); err != nil {
+		t.Fatalf("TextQuery: %v", err)
+	}
+	if !strings.Contains(stripANSIEscapes(printed.String()), "  chat    0198f2c4") {
+		t.Fatalf("stdout lacks the summary chat row: %q", printed.String())
+	}
+	if got := strings.Count(errOut.String(), "chat 0198f2c4\n"); got != 1 {
+		t.Fatalf("stderr carries %d chat id lines, want one under a stdout summary: %q", got, errOut.String())
+	}
+	if strings.Contains(errOut.String(), "  chat    0198f2c4") {
+		t.Fatalf("stderr holds a second summary: %q", errOut.String())
+	}
+}
+
+// A plain terminal session shows the chat row through the summary alone.
+func TestQuerier_ReplyOnlyOffKeepsTheTerminalStdout(t *testing.T) {
+	var printed, errOut strings.Builder
+	q := answeringQuerier(t, &printed)
+	q.errOut = &errOut
+	confDir := t.TempDir()
+	seedEmptyChatIndex(t, confDir)
+	q.configDir = confDir
+	q.shouldSaveReply = true
+	chat := pub_models.Chat{ID: "0198f2c4", Messages: []pub_models.Message{{Role: "user", Content: "hello"}}}
+
+	if _, err := q.TextQuery(t.Context(), chat); err != nil {
+		t.Fatalf("TextQuery: %v", err)
+	}
+	if strings.Contains(printed.String()+errOut.String(), "chat 0198f2c4") {
+		t.Fatalf("without -ro the chat is printed: out=%q err=%q", printed.String(), errOut.String())
+	}
+}
+
 func TestQuerySummary_jsonChatID(t *testing.T) {
 	has := func(facts []slog.Attr) (string, bool) {
 		for _, f := range facts {

@@ -96,6 +96,11 @@ type LoopQuerier interface {
 	// progress from SetLoopProgress is an error.
 	FinishLoopIteration(outcome LoopOutcome, answer pub_models.Message) error
 
+	// LastSavedChatID is the conversation the last finished iteration saved,
+	// empty when it saved none. The loop names it on stderr under -ro, where
+	// the summary carries no chat row.
+	LastSavedChatID() string
+
 	// ReportLoopSummary prints the end-of-run summary once the loop stops,
 	// whatever the reason.
 	ReportLoopSummary(summary LoopSummary) error
@@ -144,6 +149,8 @@ type loopRunner struct {
 	// started is the highest loop iteration that began a query, so Produced
 	// can answer without asking the querier about an earlier iteration.
 	started int
+	// lastSavedChatID is the conversation the last finished iteration saved.
+	lastSavedChatID string
 }
 
 // NewLoopRunner constructs a LoopRunner over cq and recorder with cfg. It
@@ -167,6 +174,7 @@ func (r *loopRunner) Query(ctx context.Context) error {
 	}
 	summary.End = loopEndOf(err)
 	summary.Duration = time.Since(start)
+	summary.ChatID = r.lastSavedChatID
 	if reportErr := r.querier.ReportLoopSummary(summary); reportErr != nil {
 		return errors.Join(err, diag.Errorf("report loop summary: %w", reportErr))
 	}
@@ -294,7 +302,9 @@ func (r *loopRunner) textQuery(ctx context.Context, chat pub_models.Chat) (pub_m
 	iterationCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	iterationCtx = context.WithValue(iterationCtx, utils.ContextCancelKey, cancel)
-	return r.querier.TextQuery(iterationCtx, chat)
+	result, err := r.querier.TextQuery(iterationCtx, chat)
+	r.lastSavedChatID = r.querier.LastSavedChatID()
+	return result, err
 }
 
 func (r *loopRunner) iterationChat(iteration int, handover string) (pub_models.Chat, error) {

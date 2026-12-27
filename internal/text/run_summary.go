@@ -407,6 +407,9 @@ func (q *Querier[C]) finishQuery(start time.Time, chat, result pub_models.Chat, 
 	summary.addTurn(chat, result)
 	settleErr := q.settleRunTally(&summary.RunTally)
 	if !q.querySummary {
+		if !q.json.active() {
+			return errors.Join(settleErr, q.reportReplyOnlyChat(savedChatID))
+		}
 		return settleErr
 	}
 	if q.json.active() {
@@ -416,7 +419,41 @@ func (q *Querier[C]) finishQuery(start time.Time, chat, result pub_models.Chat, 
 	if err := q.reportSummary(summary.Lines()); err != nil {
 		return errors.Join(settleErr, diag.Errorf("print query summary: %w", err))
 	}
+	// A summary printed on stdout leaves stderr without a chat id: name the
+	// chat there too, as the summary-off branch does. A summary on stderr
+	// already has its chat row.
+	if !q.summaryPrintsToStderr() {
+		return errors.Join(settleErr, q.reportReplyOnlyChat(savedChatID))
+	}
 	return settleErr
+}
+
+// summaryPrintsToStderr reports whether the query summary's rows go to
+// stderr: a terminal session prints them below the output on stdout, and
+// raw, structured and redirected output send them to stderr
+// (reportSummary). The summary rows name the chat, so only a summary off
+// stderr leaves stderr to be given the id line.
+func (q *Querier[C]) summaryPrintsToStderr() bool {
+	return !q.usesActivityViewport()
+}
+
+// reportReplyOnlyChat names the conversation a -ro run saved on stderr, one
+// line a caller can read a chat id from even with the summary off. Without -ro
+// the session and its summary already name the chat, -json carries the id in
+// its chat record, and a summary printed on stderr already has its chat row.
+func (q *Querier[C]) reportReplyOnlyChat(chatID string) error {
+	if !q.transcriptToStderr || chatID == "" {
+		return nil
+	}
+	w := q.errOut
+	if w == nil {
+		w = runenv.From(q.diagContext()).Stderr()
+	}
+	_, err := fmt.Fprintf(w, "chat %s\n", chatID)
+	if err != nil {
+		return diag.Errorf("print chat id: %w", err)
+	}
+	return nil
 }
 
 // reportSummaryRecord is the JSON format's summary: a diagnostic record with

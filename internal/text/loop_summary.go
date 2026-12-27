@@ -45,6 +45,10 @@ type LoopSummary struct {
 	Iterations    int
 	MaxIterations int // 0 means unbounded
 	Duration      time.Duration
+	// ChatID is the conversation the last iteration saved; empty when it saved
+	// none. The loop summary prints no chat row, so this is what a -ro loop
+	// names on stderr (reportReplyOnlyChat).
+	ChatID string
 	RunTally
 }
 
@@ -105,5 +109,8 @@ func (q *Querier[C]) ReportLoopSummary(summary LoopSummary) error {
 	if err := q.reportSummary(summary.Lines()); err != nil {
 		return errors.Join(settleErr, diag.Errorf("print loop summary: %w", err))
 	}
-	return settleErr
+	// The loop summary has no chat row, so a -ro loop names the conversation
+	// it saved on stderr, as a plain -ro query does. -json carries the id in
+	// its chat record, so it returns above.
+	return errors.Join(settleErr, q.reportReplyOnlyChat(summary.ChatID))
 }

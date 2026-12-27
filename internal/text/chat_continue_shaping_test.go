@@ -148,8 +148,6 @@ func (h continueHarness) runQueryCommand(t *testing.T, tf internal.TextFlags) {
 	}
 }
 
-func strPtr(s string) *string { return &s }
-
 func toolsOf(c pub_models.Chat) string {
 	if c.Tools == nil {
 		return "<nil>"
@@ -194,7 +192,7 @@ func setTextFlags(t *testing.T, flags []string) func(tf *internal.TextFlags) {
 func TestDreContinuation_reusesStoredProfile(t *testing.T) {
 	t.Run("local name", func(t *testing.T) {
 		h := newContinueHarness(t)
-		h.save(t, pub_models.Chat{Profile: "worker", Tools: strPtr("ls")})
+		h.save(t, pub_models.Chat{Profile: "worker", Tools: new("ls")})
 		got := h.dre(t, "first", nil)
 		if got.Profile != "worker" || toolsOf(got) != "ls" {
 			t.Fatalf("profile/tools = %q/%q, want worker/ls", got.Profile, toolsOf(got))
@@ -202,7 +200,7 @@ func TestDreContinuation_reusesStoredProfile(t *testing.T) {
 	})
 	t.Run("remote target", func(t *testing.T) {
 		h := newContinueHarness(t)
-		h.save(t, pub_models.Chat{Profile: "cchub:clai/worker", Tools: strPtr("ls")})
+		h.save(t, pub_models.Chat{Profile: "cchub:clai/worker", Tools: new("ls")})
 		conf, err := h.dreConfig(t, "first", nil)
 		if err != nil {
 			t.Fatalf("setup: %v", err)
@@ -239,7 +237,7 @@ func (h continueHarness) dreConfig(t *testing.T, id string, mod func(tf *interna
 // it.
 func TestDreContinuation_explicitProfileWinsOverStored(t *testing.T) {
 	h := newContinueHarness(t)
-	h.save(t, pub_models.Chat{Profile: "worker", Tools: strPtr("ls")})
+	h.save(t, pub_models.Chat{Profile: "worker", Tools: new("ls")})
 	got := h.dre(t, "first", func(tf *internal.TextFlags) {
 		mustSet(t, &tf.AgentText.Profile, "other")
 	})
@@ -256,7 +254,7 @@ func TestDreContinuation_explicitProfileWinsOverStored(t *testing.T) {
 // stored tool selection outranks the profile's when -t is absent.
 func TestDreContinuation_explicitProfileKeepsStoredTools(t *testing.T) {
 	h := newContinueHarness(t)
-	h.save(t, pub_models.Chat{Profile: "worker", Tools: strPtr("ls")})
+	h.save(t, pub_models.Chat{Profile: "worker", Tools: new("ls")})
 	conf, err := h.dreConfig(t, "first", func(tf *internal.TextFlags) {
 		mustSet(t, &tf.AgentText.Profile, "other")
 	})
@@ -276,7 +274,7 @@ func TestContinuation_storedProfilePreserved(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Profile: "worker", Tools: new("ls")})
 			got := r.run(t, h, nil)
 			if got.Profile != "worker" {
 				t.Fatalf("profile = %q, want the stored worker", got.Profile)
@@ -290,7 +288,7 @@ func TestContinuation_reusesStoredModelWhenNoChatModelFlag(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: new("ls")})
 			got := r.run(t, h, nil)
 			if got.Model != "mock_test" {
 				t.Fatalf("model = %q, want the stored mock_test", got.Model)
@@ -304,7 +302,7 @@ func TestContinuation_reusesStoredToolsWhenNoToolsFlag(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Profile: "worker", Tools: new("ls")})
 			got := r.run(t, h, nil)
 			if toolsOf(got) != "ls" {
 				t.Fatalf("tools = %q, want the stored ls", toolsOf(got))
@@ -320,7 +318,7 @@ func TestContinuation_storedShapingBeatsStoredProfile(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "stranger", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "stranger", Tools: new("ls")})
 			got := r.run(t, h, nil)
 			if got.Model != "mock_test" {
 				t.Fatalf("model = %q, want the stored mock_test, not the stranger profile's test", got.Model)
@@ -341,7 +339,7 @@ func TestContinuation_explicitModelAndToolsOverrideStored(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "gpt-stored-nowhere", Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "gpt-stored-nowhere", Profile: "worker", Tools: new("ls")})
 			got := r.run(t, h, []string{"-cm=mock_test", "-t=date"})
 			if got.Model != "mock_test" {
 				t.Fatalf("model = %q, want the explicit mock_test", got.Model)
@@ -359,7 +357,7 @@ func TestContinuation_explicitProfileKeepsStoredShaping(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: new("ls")})
 			got := r.run(t, h, []string{"-p=stranger"})
 			if got.Profile != "stranger" {
 				t.Fatalf("profile = %q, want the explicit stranger stamped", got.Profile)
@@ -380,7 +378,7 @@ func TestContinuation_toolsOffChatStaysOff(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Profile: "worker", Tools: strPtr("")})
+			h.save(t, pub_models.Chat{Profile: "worker", Tools: new("")})
 			got := r.run(t, h, nil)
 			if got.Tools == nil || *got.Tools != "" {
 				t.Fatalf("tools = %v, want stored off", got.Tools)
@@ -394,7 +392,7 @@ func TestContinuation_explicitToolsOverrideToolsOff(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Profile: "worker", Tools: strPtr("")})
+			h.save(t, pub_models.Chat{Profile: "worker", Tools: new("")})
 			got := r.run(t, h, []string{"-t=date"})
 			if toolsOf(got) != "date" {
 				t.Fatalf("tools = %q, want the explicit date", toolsOf(got))
@@ -429,7 +427,7 @@ func TestContinuation_explicitProfileWithChatModel(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: new("ls")})
 			got := r.run(t, h, []string{"-p=stranger", "-cm=test"})
 			if got.Profile != "stranger" {
 				t.Fatalf("profile = %q, want the explicit stranger stamped", got.Profile)
@@ -450,7 +448,7 @@ func TestContinuation_explicitProfileWithTools(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: new("ls")})
 			got := r.run(t, h, []string{"-p=stranger", "-t=date"})
 			if got.Profile != "stranger" {
 				t.Fatalf("profile = %q, want the explicit stranger stamped", got.Profile)
@@ -471,7 +469,7 @@ func TestContinuation_explicitProfilePathWithChatModel(t *testing.T) {
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: new("ls")})
 			path := filepath.Join(h.confDir, "profiles", "stranger.json")
 			got := r.run(t, h, []string{"-prp=" + path, "-cm=test"})
 			if got.Profile != path {
@@ -491,7 +489,7 @@ func TestContinuation_explicitProfileReplacesStampWhateverProfileApplied(t *test
 	for _, r := range shapingRuns {
 		t.Run(r.name, func(t *testing.T) {
 			h := newContinueHarness(t)
-			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: strPtr("ls")})
+			h.save(t, pub_models.Chat{Model: "mock_test", Profile: "worker", Tools: new("ls")})
 			// -t keeps the caller's profile in charge of its model and tools,
 			// so the stored selection is not what the run applied; the stamp
 			// must still be the caller's.

@@ -253,10 +253,9 @@ func newTextSession(ctx context.Context, c *internal.Command, tf internal.TextFl
 		return nil, err
 	}
 	// NewQuerier stamps the effective shaping on the querier chat; mirror the
-	// profile on the seed without erasing a continuation's existing stamp. A
-	// profile the caller named wins over the chat's stamp, so it is mirrored
-	// even when the chat already carried one.
-	if tConf.UseProfile != "" && (tConf.ProfileFromCaller || tConf.InitialChat.Profile == "") {
+	// resolved profile selector on the seed so a legacy display-name stamp is
+	// rewritten, while an empty selector leaves a continuation's stamp alone.
+	if tConf.UseProfile != "" {
 		tConf.InitialChat.Profile = tConf.UseProfile
 	}
 	// Directory reply mode continues the directory-scoped conversation
