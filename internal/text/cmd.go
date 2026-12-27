@@ -252,9 +252,12 @@ func newTextSession(ctx context.Context, c *internal.Command, tf internal.TextFl
 	if err := resolveRemoteModel(ctx, tConf, remoteTargets.models); err != nil {
 		return nil, err
 	}
-	// NewQuerier stamps the effective profile on the querier chat; mirror it on
-	// the seed so loop iterations persist the same profile as query runs.
-	tConf.InitialChat.Profile = tConf.UseProfile
+	// NewQuerier stamps the effective shaping on the querier chat; mirror the
+	// resolved profile selector on the seed so a legacy display-name stamp is
+	// rewritten, while an empty selector leaves a continuation's stamp alone.
+	if tConf.UseProfile != "" {
+		tConf.InitialChat.Profile = tConf.UseProfile
+	}
 	// Directory reply mode continues the directory-scoped conversation
 	// in place (SetupQuerier forces reply mode for it); bind the
 	// directory chat id so the continuation lands on the same chat.

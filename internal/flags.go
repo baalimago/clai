@@ -22,6 +22,9 @@ type StringFlag struct {
 	val string
 	def string
 	set bool
+	// fromStorage marks a value the program re-established from stored state
+	// (a chat's stamp) rather than one the caller passed or the config set.
+	fromStorage bool
 }
 
 // NewStringFlag returns a string flag whose zero reading is def.
@@ -34,8 +37,23 @@ func (f *StringFlag) String() string { return f.val }
 func (f *StringFlag) Set(v string) error {
 	f.val = v
 	f.set = true
+	f.fromStorage = false
 	return nil
 }
+
+// SetStored re-establishes a value the run recovered from stored state (a
+// chat's profile stamp), not one the caller passed. It reads as the flag's
+// value to every cascade, so the setting it names still applies, but
+// CallerSet is false: a profile the run inferred must not outrank what the
+// caller or the chat explicitly stated.
+func (f *StringFlag) SetStored(v string) {
+	f.val = v
+	f.fromStorage = true
+}
+
+// CallerSet reports whether the value was passed on the command line rather
+// than recovered from stored state by SetStored.
+func (f *StringFlag) CallerSet() bool { return f.set && !f.fromStorage }
 
 // Register binds the flag onto fs under every given name.
 func (f *StringFlag) Register(fs *flag.FlagSet, desc string, names ...string) {
@@ -331,6 +349,7 @@ type AgentTextFlags struct {
 	ChatModel                 StringFlag
 	UseTools                  StringFlag
 	CmdBan                    StringFlag
+	CmdAllow                  StringFlag
 	UseLookback               BoolFlag
 	MaxTokens                 IntFlag
 	MaxToolCalls              IntFlag
@@ -346,6 +365,7 @@ func (g *AgentTextFlags) Register(fs *flag.FlagSet) {
 	g.ChatModel.Register(fs, "Set the chat model to use, or a model-aliases verb such as 'strong'.", "cm", "chat-model")
 	g.UseTools.Register(fs, "Enable tools. Use '*' for all tools or comma-separated list for specific tools.", "t", "tools")
 	g.CmdBan.Register(fs, "Append comma-separated command ban entries for this run (e.g. 'rm,sudo'). Commands matching a ban are refused before they spawn.", "cmd-ban")
+	g.CmdAllow.Register(fs, "Lift comma-separated local command ban entries for this run; inherited bans cannot be lifted.", "cmd-allow")
 	g.UseLookback.Register(fs, "Enable conversation lookback (recent-conversations memory + search/inspect/read tools).", "lb", "lookback")
 	g.MaxTokens.Register(fs, "Set the max context tokens for this run. 0 = unlimited. Overrides stoploss.max-tokens in textConfig.json.", "mt", "max-tokens")
 	g.MaxToolCalls.Register(fs, "Set the max tool calls for this run. 0 = unlimited. Overrides max-tool-calls in textConfig.json.", "mtc", "max-tool-calls")

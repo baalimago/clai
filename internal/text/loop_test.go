@@ -25,7 +25,10 @@ type recordingLoopQuerier struct {
 	finishErr error
 	summaries []LoopSummary
 	reportErr error
-	handle    func(ctx context.Context, iteration int, chat pub_models.Chat) (pub_models.Chat, error)
+	// saved is the conversation the following TextQuery reports through
+	// LastSavedChatID, the way a querier that saved its reply does.
+	saved  string
+	handle func(ctx context.Context, iteration int, chat pub_models.Chat) (pub_models.Chat, error)
 }
 
 // loopDisplayCall records one FinishLoopIteration call.
@@ -59,6 +62,10 @@ func (f *recordingLoopQuerier) FinishLoopIteration(outcome LoopOutcome, answer p
 	f.finished = append(f.finished, loopDisplayCall{outcome: outcome, answer: answer})
 	f.events = append(f.events, fmt.Sprintf("finish:%d", outcome))
 	return f.finishErr
+}
+
+func (f *recordingLoopQuerier) LastSavedChatID() string {
+	return f.saved
 }
 
 func (f *recordingLoopQuerier) ReportLoopSummary(summary LoopSummary) error {

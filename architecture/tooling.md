@@ -325,10 +325,12 @@ Scope (D1): only the two freetext/direct command-execution tools `cmd` and
 Structured tools with fixed binaries (`go`, `git`, `sed`, `ls`, ...),
 `clai_run`, and MCP tools are not affected.
 
-The effective list is purely additive (D5): default(empty) + `textConfig.json`
-(`cmd-ban`) + profile (`cmd-ban`, only when explicitly set) + `-cmd-ban` flag
-(append) + agent API (`WithCmdBanList`). No source removes another source's
-bans; a ban is removed by editing the source that added it.
+The local list is default(empty) + `textConfig.json` (`cmd-ban`) + profile
+(`cmd-ban`, only when explicitly set) + `-cmd-ban` flag (append). For one run,
+`-cmd-allow` subtracts exact, comma-separated entries from that local list;
+unknown entries are errors. It runs before `CLAI_CMD_BAN` is appended, so it
+never removes inherited bans and reports an error when asked to do so. Agent
+API restrictions (`WithCmdBanList`) remain additive.
 
 Enforcement happens at the spawn point in `pkg/tools`. A banned command is
 never spawned: the tool returns an error naming the matched entry and stating
@@ -384,6 +386,13 @@ orchestrating profile names it pinned in `"skills"` and its prompt says to
 `load_skill` it before the first worker, so the prompt keeps only its own
 workers' tools and briefs.
 
+A second skill, `examples/skills/clai-ask-session/SKILL.md`
+(`cchub:clai/clai-ask-session`), tells an agent how to ask a past chat a
+question. `clai chat fork <id> <question>` with `-ro -summarize=false -t
+<read tools>` gives the prompt to a copy of the chat, which carries the
+whole transcript, the profile and the model. The original chat stays as it
+was, and the fork's new id is reported on stderr.
+
 - **Reply-only.** `-reply-only` (`-ro`) sends the raw transcript (tool calls,
   tool output, reasoning) to stderr through `Querier.transcriptOut`, so a
   worker's stdout is its reply alone. On a non-terminal stdout a step's
@@ -397,6 +406,16 @@ workers' tools and briefs.
   to stdout at the end (`Querier.handOffReply`), so
   `clai -reply-only -profile-path <agent> q > agenda.md` shows progress and
   leaves only the reply in the file.
+  Every `-reply-only` run that saved its conversation names it once on
+  stderr as `chat <id>` (`Querier.reportReplyOnlyChat`), so a `clai_run`
+  worker or any other caller reads the id from stderr even with
+  `-summarize=false` and `-qs=false`, and follows up with
+  `clai -ro chat continue <id> <prompt>`. With `-json` the
+  line is not printed: the chat record on stderr already carries the id.
+  A summary printed on stderr already has its `chat` row and gets no second
+  line; a summary printed on stdout (the terminal session, `-qs`) leaves
+  stderr without a chat id, so the line is printed there too
+  (`Querier.summaryPrintsToStderr`).
 - **No prompt.** A profile run without a prompt or stdin acts on its defaults
   (see profiles.md), so `clai -prp <agent> q` works as a worker too.
 - **Hidden tools.** `clai_run`, `clai_check`, `clai_result`,

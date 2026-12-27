@@ -294,10 +294,13 @@ func Test_e2e_chat_fork_model(t *testing.T) {
 	for _, c := range []struct {
 		name, args, wantModel string
 	}{
-		{"profile's model, not the parent's", "-r chat fork 0 next", "gpt-b"},
-		{"-cm repeated", "-r -cm gpt-a chat fork 0 next", "gpt-a"},
-		{"-chat-model repeated", "-r -chat-model gpt-a chat fork 0 next", "gpt-a"},
-		{"-cm after fork", "-r chat fork -cm gpt-a 0 next", "gpt-a"},
+		// The fork inherits the parent's persisted model, as `chat continue`
+		// does; the profile/config model is the default only for an old parent
+		// that recorded none.
+		{"parent's stored model, not the profile's", "-r chat fork 0 next", "gpt-a"},
+		{"-cm repeated", "-r -cm gpt-b chat fork 0 next", "gpt-b"},
+		{"-chat-model repeated", "-r -chat-model gpt-b chat fork 0 next", "gpt-b"},
+		{"-cm after fork", "-r chat fork -cm gpt-b 0 next", "gpt-b"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			before := len(env.prov.Requests())

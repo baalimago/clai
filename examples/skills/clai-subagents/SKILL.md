@@ -22,10 +22,11 @@ The command is always `clai`. The args put the flags first, then `q`, then the b
 - A worker that is a local profile: `["-ro", "-summarize=false", "-p", "<profile name>", "q", "<brief>"]`.
 
 The flags do these things:
-- `-ro` (reply only) keeps the worker's tool calls, tool output and reasoning on stderr, so stdout is its answer alone. Always pass it.
+- `-ro` (reply only) keeps the worker's tool calls, tool output and reasoning on stderr, so stdout is its answer alone. Pass it, also when you plan to follow up (see 6).
 - `-summarize=false` skips the conversation summary, which a worker does not need.
 - `-t` gives the worker only the tools it needs. A read-only worker gets read tools, such as `git,rg,cat,rows_between,ls,find`. Give write tools only to a worker whose piece must edit files, and never let two workers edit the same file.
-- `-cm` picks the model. Use your own model unless the task says otherwise.
+- `-cm` picks the model. Use your own model unless the task says otherwise; if you do not know its name, omit `-cm` and clai uses the configured model.
+- Omit `-t` when the worker needs no tools. The shipped config then leaves tools off; a profile's `use_tools` still applies.
 
 A Hub agent that is not pinned with `#sha256=`, and that this machine has not trusted, is refused with exit code 3, because there is no terminal to ask in. Pin it, or do that piece yourself.
 
@@ -50,6 +51,23 @@ The brief is the only thing the worker knows, so it holds all of this:
 - Treat a worker's answer as a claim. Before you keep it, check one concrete point of each answer against the source yourself: open the cited line, rerun the query, read the link.
 - Rerun a worker once when its answer is missing the markers, wrong or incomplete, with a sharper brief. If it fails again, do the piece yourself and say so.
 - Merge duplicates, keep the clearest wording, and report how many workers ran and how many answers you dropped.
+
+## 6. Follow up with a worker
+
+A worker's run saves its conversation, so a second prompt continues that chat with the full history. Follow up only when the worker must keep what it learned; otherwise start a new worker with a fresh brief.
+
+`-dre` continues the conversation bound to the worker's working directory. Give each worker that you will follow up its own directory, and the directory is the handle, with no id to read:
+
+1. Create a new, unique directory for the worker with `mkdir` (a temporary directory, such as `<scratch>/worker-1`), and start the worker with `cwd` set to that directory:
+   `["-ro", "-summarize=false", "-cm", "<model>", "-t", "<tool,tool,...>", "q", "<brief>"]`.
+   Await the worker and read its logs before the follow-up: its chat binds the directory only when the run finishes, so start one turn at a time and await each turn before the next.
+2. Send the follow-up to the same `cwd` with `-dre`:
+   `["-ro", "-summarize=false", "-cm", "<model>", "-t", "<tool,tool,...>", "-dre", "q", "<follow-up>"]`.
+   Repeat every flag that shaped the first turn (`-cm`, `-t`, `-summarize=false`, and `-p` or `-prp` for a profile worker). `-dre` does not reuse the flags or the profile of the first turn: it applies only the flags of the current call.
+3. Keep the worker's directory for that worker alone, and keep it until the last follow-up. Any other persisted `clai` query in the same directory moves the `-dre` binding to that chat. Never use `-dre` in your own working directory for a worker, and never use `-re`, which continues your own previous query.
+4. The worker's `cwd` is only a chat handle, not the place it works. It starts outside the repository: give absolute paths in the brief, and pass the repository path to the `git` tool's `dir` argument.
+
+When two chats must share a directory, use the chat id instead. Start the worker with `-json` instead of `-ro`, in the shared directory. Its stdout is JSON Lines: take the `id` from the `chat` record, and the answer from the `text` field of the last `reply` record (a worker with tools emits one `reply` per assistant message; ignore `reply_delta` records). Send the follow-up, with the same `cwd`, as `["-json", "chat", "continue", "-summarize=false", "-cm", "<model>", "-t", "<tool,tool,...>", "<id>", "<follow-up>"]`. `chat continue` applies the profile stored on the chat; repeat the other flags.
 
 ## cmd-ban
 

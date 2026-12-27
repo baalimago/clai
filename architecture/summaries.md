@@ -268,9 +268,9 @@ place. Both paths append their own cost row; neither adds a second
 An opted-out run (`summarize-conversations: false` without `-summarize`)
 constructs no summarizer at all: query, in plain and loop mode, skips
 `NewAgentSummarizer`, so no second `textConfig.json` load happens.
-`clai chat continue` runs in the `chat` tree, which attaches no
-summarizer, so a pre-feature conversation continued there stays
-unlabelled until `chat summarize` runs.
+`clai chat continue` runs the query command, so it attaches the summarizer
+like any other query: an unlabelled conversation it continues can be
+labelled in flight, and `chat summarize` fills in the rest.
 
 ## Batch generation: `clai chat summarize <window>`
 

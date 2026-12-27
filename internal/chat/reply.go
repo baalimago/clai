@@ -75,6 +75,8 @@ func promote(ctx context.Context, claiConfDir string, store asset.AssetStorer, c
 			Created:          time.Now(),
 			ID:               convID,
 			Profile:          chat.Profile,
+			Model:            chat.Model,
+			Tools:            chat.Tools,
 			OriginDir:        chat.OriginDir,
 			Title:            chat.Title,
 			Summary:          chat.Summary,

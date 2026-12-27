@@ -35,6 +35,8 @@ type Chat struct {
     Created  time.Time `json:"created"`
     ID       string    `json:"id"`
     Profile  string    `json:"profile,omitempty"`
+    Model    string    `json:"model,omitempty"`
+    Tools    *string   `json:"tools,omitempty"`
 
     // Source is a stable, human-readable origin label.
     // Empty ("") for native clai chats.
@@ -68,6 +70,10 @@ Notes:
 
 - `ID` is used as the filename.
 - `Profile` can be persisted on the chat and is used to “stick” the last-used profile when continuing/using a conversation.
+- `Model` is the effective chat model used by the latest turn. `Tools` is the
+  effective tool selection: `""` means tools off, `"*"` means all tools, and
+  a comma-separated value names the selected tools. A nil `Tools` (missing
+  JSON field) identifies an older chat and preserves the pre-feature default.
 - `Messages` is an ordered transcript.
 - `TokenUsage` contains the billable usage for all model calls in the latest session.
 - `RecentTokenUsage` contains only the final model call. This value estimates the context size of the next request.
@@ -342,7 +348,7 @@ The v2 format has one numeric cost field. It does not include the duplicate v1 c
 - prints a **fast obfuscated preview** (not full transcript rendering), with the prompt as the last user message. `-reply-only` suppresses the preview on both streams, with or without a prompt or explicit ID. With a prompt, `-json` also suppresses the preview. Without a prompt, the command only selects a chat and sends no query.
 - updates the directory-scoped binding for the current working directory to point at that chat
 - if a prompt is present, sends it to that chat, continued in place, through the query command with the chat pinned by its ID (`TextFlags.ContinueChat` → `Configurations.ReplyChatID` → `chat.LoadConversation`). It reads no binding, so a run that ends in the same directory meanwhile cannot take the prompt. `internal/cli` injects the sender (`text.ContinueSender`) as `CommandDeps.SendPrompt`, since the chat package holds no querier
-- takes the query flags (`internal.ContinueFlags`: the agent and query-text groups but `-dre` and `-img`) after `continue` and before the chat. The run receives these flags as `-name=value`. An explicit `-prp` or `-profile-path` replaces the stamped profile, including a local named profile. Otherwise, the run uses the stamped profile. Minutes in clai-in-wasmer-sh-poc answers with `clai -json chat continue -reply-only -n -prp <target>#sha256=<hex> [-cm <model> -am <model>] <id> <answer>`
+- takes the query flags (`internal.ContinueFlags`: the agent and query-text groups but `-dre` and `-img`) after `continue` and before the chat. The run receives these flags as `-name=value`. `continueArgs` passes only what the caller typed, including an explicit `-p`/`-profile` or `-prp`/`-profile-path`; the stamped profile is never passed on as a flag and the run reapplies it itself (`applyStoredContinuation`), the way `-dre` does. An explicit `-p`/`-prp` therefore replaces the stamped profile, and otherwise the run uses the stamp. Minutes in clai-in-wasmer-sh-poc answers with `clai -json chat continue -reply-only -n -prp <target>#sha256=<hex> [-cm <model> -am <model>] <id> <answer>`. The id on stderr under `-ro` (see [query.md](./query.md#output-modes)) is what a caller hands to `clai chat continue <id> <prompt>`.
 
 Without a prompt its purpose is selection/binding: choose which existing transcript should be used as reply context for `-dre` in the current directory.
 
@@ -378,7 +384,11 @@ After binding the directory scope without a prompt, `chat continue` prints a not
 
 - The copy has a new ID, `Created` is the fork time, `Source` is `"clai"` and `SourceID` is the parent's ID. Every other field is the parent's, queries and usage included, so `chatOwnSpend` (`own_spend.go`) of the fork is zero until its own run adds a query. The parent file, index row and reasoning sidecar are never written; images are shared by ref.
 - The fork is written before any request is sent, the directory is bound to it, and one notice `fork <new> of <parent>` is reported. A failed send leaves the fork on disk.
-- The request runs on the profile's model, as `chat continue` does; no model is carried over, because a chat records the bare model name and not its vendor route (`or:`, `berget:`, `novita:`, `hf:`). Repeat the flags that shape the request (`-cm`, `-t`, `-lb`) to fork a chat that was run with them. A parent with a profile keeps it; otherwise `-p` is stamped on the fork only.
+- The fork copies the parent's persisted profile, model and tool selection, and
+  its request inherits them as `chat continue` does. Explicit `-p`/`-prp`,
+  `-cm` and `-t` replace those values for the fork and become its new persisted
+  shaping. A parent from before the optional fields carries no stored model or
+  tools, so the profile/config default applies and is stored on the fork.
 - `chat continue` and `chat fork` resolve their chat argument through `findChatByRef`: a local ID or index as before, `cc:<chatID>` through the injected `CommandDeps.CloudResolver` (nil refuses it). A resolver failure is a `*CloudRefError` and never falls back to the list UI. `chat delete cc:<id>` is refused.
 
 ### Profile “sticking” when continuing
@@ -387,7 +397,24 @@ In `internal/chat/handler.go:cont`:
 
 - If the loaded chat already has `chat.Profile != ""`, it overrides the runtime handler config so continuation uses that profile.
 - Otherwise, if a `--profile` was provided (wired into `UseProfile`), the handler stamps it into `chat.Profile` so future continuations persist it.
-- A `-prp` run saves the remote target as typed, without a `#sha256=` pin. The chat list limits the Profile column to 20 characters. Longer targets show the prefix, an ellipsis, and the end of the target. Unless an explicit `-prp` or `-profile-path` replaces the stamp, `chat continue` passes a remote stamp as `-prp` and a local name as `-p` (`text.profileArgs`). A `-prp <target>#sha256=<hex>` given to `chat continue` runs that pin instead of fetching the stamp again.
+- A `-prp` run saves the remote target as typed, without a `#sha256=` pin. The chat list limits the Profile column to 20 characters. Longer targets show the prefix, an ellipsis, and the end of the target. The stamp is never handed to the run as a flag: both paths reapply it inside the query run, a remote target or absolute path as `-prp` and a local name as `-p` (`text.fillProfileFlags`, with the same mapping as `text.profileArgs`), marked as recovered rather than caller-passed. A `-prp <target>#sha256=<hex>` given to `chat continue` is the caller's and runs that pin instead of fetching the stamp again.
+- Both `-dre` and `chat continue` load the same persisted shaping
+  (`internal/text/setup_querier.go:loadContinuationChat` and the
+  `applyContinuation*` helpers). Their precedence is explicit flag, stored chat
+  value, then profile/config default. A chat's profile stamp is never passed to
+  the run as a `-p`/`-prp` flag (see `continueArgs`); the run reapplies the
+  stamp itself, the same way for both paths, so a stamp only names the profile
+  (its prompt and other settings) and does not outrank the stored `model` and
+  `tools`. A `-p`/`-prp` typed by the caller keeps its precedence when `-cm`/
+  `-t` is given beside it; alone, it also leaves the stored model and tools in
+  charge. Reapplying a stored profile still
+  supplies model/tools for an older chat whose optional fields are absent.
+  Explicit or inherited effective model and tools are written back after every
+  turn (`internal/text/querier_setup.go`); a tools-off chat therefore remains
+  off. The profile stamp is written back the same way: a `-p`/`-prp` the caller
+  gave is stamped over the chat's existing stamp (`Configurations.ProfileFromCaller`,
+  `internal/text/querier_setup.go` and `internal/text/cmd.go`), while a stamp
+  the run only reapplied never blanks or displaces a non-empty one.
 
 ### `chat summarize` (label existing conversations)
 

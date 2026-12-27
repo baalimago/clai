@@ -68,6 +68,11 @@ type Configurations struct {
 	InitialChat pub_models.Chat `json:"-"`
 	UseProfile  string          `json:"-"`
 	ProfilePath string          `json:"-"`
+	// ProfileFromCaller is set when the profile selection came from the
+	// caller's -p/-prp rather than from a chat's stamp or the config, so a
+	// continuation persists it over the chat's existing stamp (explicit flag
+	// > stored chat value).
+	ProfileFromCaller bool `json:"-"`
 	// ProfileFetched is set when ProfilePath came from a remote target.
 	ProfileFetched bool `json:"-"`
 	// ProfileTarget is the remote target ProfilePath was fetched from; a
@@ -83,8 +88,9 @@ type Configurations struct {
 	// (cmd, async_cmd; legacy aliases freetext_command, async_cmd_run).
 	// Commands matching an entry are
 	// refused before spawn (worklog 2026-08-02-cmd-ban-list). The cascade is
-	// purely additive: textConfig.json + profile cmd-ban + flag -cmd-ban +
-	// agent API; no source removes another source's bans.
+	// textConfig.json, profile cmd-ban and flag -cmd-ban form the local list;
+	// -cmd-allow may remove exact local entries for one run before inherited
+	// bans are appended. Agent API bans are applied separately.
 	CmdBan []string `json:"cmd-ban"`
 	// SummarizeConversations launches the in-flight conversation summarizer
 	// on a conversation's first persist (worklog

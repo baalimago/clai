@@ -178,6 +178,9 @@ type Querier[C models.StreamCompleter] struct {
 	// summaryReady holds the result the session loop took while the run was
 	// still streaming; the join consumes it instead of waiting.
 	summaryReady *summaryResult
+	// lastSavedChatID is the conversation the last finished query saved; a
+	// loop iteration hands it to the end-of-run summary (LastSavedChatID).
+	lastSavedChatID string
 	// summaryDeferred holds a plain query's label launch until its first
 	// tool step: a one-step answer never waits, so its label never lands.
 	summaryDeferred bool
@@ -723,6 +726,11 @@ func (q *Querier[C]) Query(ctx context.Context) error {
 	before := q.chat
 	start := time.Now()
 	err := runner.Run(ctx, session)
+	// A loop iteration has no query summary, so it is the one that hands its
+	// saved chat id out; the plain query below hands its own to finishQuery.
+	if q.loopProgress != nil {
+		q.lastSavedChatID = string(session.SavedChatID)
+	}
 	q.chat = session.Chat
 	q.fullMsg = session.FinalAssistantText
 	q.line = session.Line
@@ -740,10 +748,17 @@ func (q *Querier[C]) Query(ctx context.Context) error {
 	// unavailable may be replayed on the next alias candidate; settling the
 	// run's tally or printing the query summary here would duplicate the
 	// footer and double-report to a parent tally (architecture/model-aliases.md).
-	if (err == nil || q.Produced() || !claierr.ModelUnavailable(err)) && q.loopProgress == nil && (q.querySummary || q.runTally != nil) {
+	if (err == nil || q.Produced() || !claierr.ModelUnavailable(err)) && q.loopProgress == nil && (q.querySummary || q.runTally != nil || q.transcriptToStderr) {
 		err = errors.Join(err, q.finishQuery(start, before, session.Chat, string(session.SavedChatID), err))
 	}
 	return err
+}
+
+// LastSavedChatID is the conversation the last finished query saved, empty
+// when the last query saved none. A loop iteration hands it to the
+// end-of-run summary, which names it on stderr under -ro.
+func (q *Querier[C]) LastSavedChatID() string {
+	return q.lastSavedChatID
 }
 
 func (q *Querier[C]) TextQuery(ctx context.Context, chat pub_models.Chat) (pub_models.Chat, error) {

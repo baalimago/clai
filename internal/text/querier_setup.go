@@ -299,8 +299,20 @@ func NewQuerier[C models.StreamCompleter](ctx context.Context, userConf Configur
 	querier.chat = userConf.InitialChat
 	querier.systemPrompt = userConf.SystemPrompt
 	traceChatf(ctx, "new querier chat attached chat_id=%q messages=%d system_prompt_len=%d", querier.chat.ID, len(querier.chat.Messages), len(querier.systemPrompt))
-	// Ensure profile selection is persisted in the saved conversation.
-	querier.chat.Profile = userConf.UseProfile
+	// Persist the effective continuation shaping. An empty UseProfile means a
+	// continuation keeps its existing stamp rather than erasing it, and a
+	// profile the run recovered from a chat's stamp must not displace a stamp
+	// the caller replaced with -p/-prp (explicit flag > stored chat value).
+	if userConf.UseProfile != "" {
+		// A profile the caller passed always replaces the chat's stamp; one
+		// the run recovered from the stamp never blanks it.
+		if userConf.ProfileFromCaller || querier.chat.Profile == "" {
+			querier.chat.Profile = userConf.UseProfile
+		}
+	}
+	querier.chat.Model = userConf.Model
+	toolSelection := effectiveToolSelection(userConf)
+	querier.chat.Tools = &toolSelection
 	// One dimensions snapshot per interactive output session, bound to the
 	// writer's fd: the observed size matches the file clai actually writes to
 	// (R2-02). A non-terminal writer or a failed read yields the deterministic

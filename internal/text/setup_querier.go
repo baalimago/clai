@@ -109,6 +109,54 @@ func setupCmdBanConfig(tConf *Configurations, cmdBan string) {
 	}
 }
 
+// CmdAllowError reports a -cmd-allow entry that cannot lift a local ban.
+type CmdAllowError struct {
+	Entry     string
+	Inherited bool
+}
+
+func (e *CmdAllowError) Error() string {
+	if e.Inherited {
+		return fmt.Sprintf("command allow entry %q matches an inherited command ban; inherited bans cannot be allowed", e.Entry)
+	}
+	return fmt.Sprintf("command allow entry %q does not match a local command ban", e.Entry)
+}
+
+func setupCmdAllowConfig(tConf *Configurations, cmdAllow, inherited string) error {
+	allowEntries := internal.CommaList(cmdAllow)
+	if len(allowEntries) == 0 {
+		return nil
+	}
+
+	local := make(map[string]bool, len(tConf.CmdBan))
+	for _, entry := range tConf.CmdBan {
+		local[strings.TrimSpace(entry)] = true
+	}
+	inheritedEntries := make(map[string]bool)
+	for _, entry := range pkgtools.ParseCmdBanEnv(inherited) {
+		inheritedEntries[strings.TrimSpace(entry)] = true
+	}
+	for _, entry := range allowEntries {
+		if local[entry] {
+			continue
+		}
+		return &CmdAllowError{Entry: entry, Inherited: inheritedEntries[entry]}
+	}
+
+	allowed := make(map[string]bool, len(allowEntries))
+	for _, entry := range allowEntries {
+		allowed[entry] = true
+	}
+	kept := tConf.CmdBan[:0]
+	for _, entry := range tConf.CmdBan {
+		if !allowed[strings.TrimSpace(entry)] {
+			kept = append(kept, entry)
+		}
+	}
+	tConf.CmdBan = kept
+	return nil
+}
+
 // setupInheritedCmdBan appends the bans a parent run handed down in
 // pkgtools.CmdBanEnv, so a nested clai refuses what its parent would.
 func setupInheritedCmdBan(tConf *Configurations, inherited string) {
@@ -157,6 +205,47 @@ func setupTextConfig(ctx context.Context, confDir string, tf internal.TextFlags,
 	// to re-apply the flag overrides to the configuration
 	ApplyFlagOverrides(&tConf, tf)
 
+	// Continuations must recover their shaping before the profile cascade is
+	// applied. A re-applied profile may therefore supply model and tools, and
+	// explicit flags are applied after it as usual.
+	continued, err := loadContinuationChat(ctx, confDir, tConf)
+	if err != nil {
+		return nil, err
+	}
+	// profileFromCaller is the one flag-derived fact the cascade below cannot
+	// read for itself once the stamp is mixed in: did the caller name the
+	// profile (and state the shaping beside it: -p with -cm/-t), or is the
+	// profile the chat's own stamp? A caller's own profile keeps its model
+	// and tools; a stamp leaves the chat's stored model and tools in charge.
+	profileFromCaller := false
+	if continued != nil {
+		tConf.InitialChat = *continued
+		if tf.AgentText.Profile.Explicit() || tf.AgentText.ProfilePath.Explicit() {
+			// The caller stated the profile (continueArgs no longer re-emits
+			// a stamp as -p/-prp).
+			// A caller's -p/-prp outranks the chat's stamp and replaces it on
+			// persist; only the shaping it carries is decided by -cm/-t.
+			tConf.ProfileFromCaller = true
+			profileFromCaller = tf.AgentText.ChatModel.Explicit() || tf.AgentText.UseTools.Explicit()
+			if !profileFromCaller {
+				// The profile is chosen for its prompt and settings; its
+				// model and tools do not outrank the chat's stored shaping.
+				// Re-read the flags as recovered, not stated.
+				tf.AgentText.Profile.SetStored(tf.AgentText.Profile.Value())
+				tf.AgentText.ProfilePath.SetStored(tf.AgentText.ProfilePath.Value())
+			}
+		} else {
+			// The chat's stamp is re-established as a recovered value, so no
+			// cascade mistakes it for a flag the caller typed and the stored
+			// model and tools outrank it (both paths).
+			tf = applyStoredContinuation(tf, *continued)
+		}
+		// ApplyFlagOverrides ran above, before the profile selection existed.
+		// With the stamp in place, the profile it names must reach tConf too,
+		// or ProfileOverrides below sees nothing to apply.
+		ApplyFlagOverrides(&tConf, tf)
+	}
+
 	// Load response format from file if specified
 	if responseFormatPath := tf.QueryText.ResponseFormat.Value(); responseFormatPath != "" {
 		if err := tConf.LoadResponseFormat(responseFormatPath); err != nil {
@@ -189,10 +278,15 @@ func setupTextConfig(ctx context.Context, confDir string, tf internal.TextFlags,
 		return nil, diag.Errorf("profile override failure: %w", err)
 	}
 
-	setupToolConfig(&tConf, tf.AgentText.UseTools.Value())
+	applyContinuationModel(&tConf, tf, continued, profileFromCaller)
+	applyContinuationTools(&tConf, tf, continued, profileFromCaller)
 
 	setupCmdBanConfig(&tConf, tf.AgentText.CmdBan.Value())
-	setupInheritedCmdBan(&tConf, os.Getenv(pkgtools.CmdBanEnv))
+	inheritedCmdBan := os.Getenv(pkgtools.CmdBanEnv)
+	if err := setupCmdAllowConfig(&tConf, tf.AgentText.CmdAllow.Value(), inheritedCmdBan); err != nil {
+		return nil, err
+	}
+	setupInheritedCmdBan(&tConf, inheritedCmdBan)
 	if pkgtools.InheritsEphemeral(os.Getenv(pkgtools.EphemeralEnv)) {
 		tConf.Ephemeral = true
 	}
@@ -200,6 +294,9 @@ func setupTextConfig(ctx context.Context, confDir string, tf internal.TextFlags,
 	// We want some flags, such as model, to be able to overwrite the profile configurations
 	// If this gets too confusing, it should be changed
 	ApplyProfileOverrides(&tConf, tf)
+	// ... so the stored model comes back over a profile the cascade applied
+	// with `Changed()` alone (see applyContinuationModel).
+	applyContinuationModel(&tConf, tf, continued, profileFromCaller)
 	skillsConfig, err := skills.LoadConfig(confDir)
 	if err != nil {
 		return nil, diag.Errorf("load skills config: %w", err)
@@ -258,31 +355,110 @@ func setupTextConfig(ctx context.Context, confDir string, tf internal.TextFlags,
 		return nil, err
 	}
 
-	// When directory reply mode is active, load the dirscope head directly
-	// into InitialChat so that SetupInitialChat uses context from the
-	// directory binding instead of the previous-query record, so -dre never
-	// depends on which conversation the last run happened to write.
-	switch {
-	case tConf.ReplyChatID != "":
-		named, err := chat.LoadConversation(ctx, confDir, tConf.ReplyChatID)
-		if err != nil {
-			return nil, diag.Errorf("load the conversation to reply to: %w", err)
-		}
-		tConf.InitialChat = named
-	case tConf.DirReplyMode:
-		dirChat, err := chat.LoadDirScopedContext(ctx, confDir)
-		if err != nil {
-			return nil, diag.Errorf("load dir-scoped context: %w", err)
-		}
-		tConf.InitialChat = dirChat
-	}
-
 	err = tConf.SetupInitialChat(ctx, args)
 	if err != nil {
 		return nil, diag.Errorf("failed to setup prompt: %w", err)
 	}
 
 	return &tConf, nil
+}
+
+func loadContinuationChat(ctx context.Context, confDir string, conf Configurations) (*textmodels.Chat, error) {
+	var (
+		continued textmodels.Chat
+		err       error
+	)
+	switch {
+	case conf.ReplyChatID != "":
+		continued, err = chat.LoadConversation(ctx, confDir, conf.ReplyChatID)
+		if err != nil {
+			return nil, diag.Errorf("load the conversation to reply to: %w", err)
+		}
+	case conf.DirReplyMode:
+		continued, err = chat.LoadDirScopedContext(ctx, confDir)
+		if err != nil {
+			return nil, diag.Errorf("load dir-scoped context: %w", err)
+		}
+	default:
+		return nil, nil
+	}
+	return &continued, nil
+}
+
+// applyStoredContinuation re-establishes the chat's stamped profile for a
+// continuation that has no -p/-prp of its own. It is the single place the
+// stamp becomes a profile selection: `-dre` and `chat continue` both load the
+// chat in setupTextConfig and both call this, so neither path can key
+// precedence off a flag the other one re-emitted (continueArgs no longer
+// passes the stamp on as -p/-prp).
+func applyStoredContinuation(tf internal.TextFlags, stored textmodels.Chat) internal.TextFlags {
+	if tf.AgentText.Profile.Explicit() || tf.AgentText.ProfilePath.Explicit() {
+		return tf
+	}
+	fillProfileFlags(&tf, stored.Profile)
+	return tf
+}
+
+// fillProfileFlags sets the profile flag the stamp names (a local name as
+// -p, a remote target or absolute path as -prp) as a recovered value: the
+// profile cascade reads it, but CallerSet is false, so a stamp never
+// outranks the stored model and tools the way a caller's -p does.
+func fillProfileFlags(tf *internal.TextFlags, stamp string) {
+	switch args := profileArgs(stamp); {
+	case len(args) == 2 && args[0] == "-p":
+		tf.AgentText.Profile.SetStored(args[1])
+	case len(args) == 2:
+		tf.AgentText.ProfilePath.SetStored(args[1])
+	}
+}
+
+// applyContinuationModel layers the stored model between the profile and the
+// explicit -cm: explicit flag > stored chat > profile/config. A profile the
+// caller chose beside -cm/-t (profileFromCaller) keeps its own model.
+func applyContinuationModel(conf *Configurations, tf internal.TextFlags, stored *textmodels.Chat, profileFromCaller bool) {
+	if profileFromCaller {
+		return
+	}
+	if stored != nil && !tf.AgentText.ChatModel.CallerSet() && stored.Model != "" {
+		conf.Model = stored.Model
+	}
+}
+
+// applyContinuationTools layers the stored tool selection between the profile
+// and the explicit -t: explicit flag > stored chat > profile/config. It runs
+// after ProfileOverrides, which has already set UseTools and
+// RequestedToolGlobs from the (possibly reapplied) profile; resetting those
+// first is what lets a stored selection, including tools-off (""), displace
+// the profile's.
+func applyContinuationTools(conf *Configurations, tf internal.TextFlags, stored *textmodels.Chat, profileFromCaller bool) {
+	if profileFromCaller {
+		return
+	}
+	selection := tf.AgentText.UseTools.Value()
+	switch {
+	case tf.AgentText.UseTools.CallerSet():
+		resetToolSelection(conf)
+	case stored != nil && stored.Tools != nil:
+		resetToolSelection(conf)
+		selection = *stored.Tools
+	}
+	setupToolConfig(conf, selection)
+}
+
+func resetToolSelection(conf *Configurations) {
+	conf.UseTools = false
+	conf.RequestedToolGlobs = nil
+	conf.explicitAllTools = false
+}
+
+func effectiveToolSelection(conf Configurations) string {
+	if !conf.UseTools {
+		return ""
+	}
+	if conf.explicitAllTools || len(conf.RequestedToolGlobs) == 0 {
+		return "*"
+	}
+	return strings.Join(conf.RequestedToolGlobs, ",")
 }
 
 // lookbackInjectCount is how many of the newest history entries the passive

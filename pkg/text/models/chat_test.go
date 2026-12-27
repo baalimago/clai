@@ -24,6 +24,27 @@ func TestChatQueriesBackwardCompatibleUnmarshal(t *testing.T) {
 	if got.HasCostEstimates() {
 		t.Fatal("expected HasCostEstimates to be false")
 	}
+	if got.Model != "" || got.Tools != nil {
+		t.Fatalf("old chat shaping = model %q tools %v, want absent", got.Model, got.Tools)
+	}
+}
+
+func TestChatContinuationShapingRoundTrip(t *testing.T) {
+	off := ""
+	b, err := json.Marshal(Chat{ID: "c", Model: "gpt-worker", Tools: &off})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"model":"gpt-worker"`) || !strings.Contains(string(b), `"tools":""`) {
+		t.Fatalf("shaping not persisted: %s", b)
+	}
+	var got Chat
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "gpt-worker" || got.Tools == nil || *got.Tools != "" {
+		t.Fatalf("round trip = model %q tools %v", got.Model, got.Tools)
+	}
 }
 
 func TestChatQueriesRoundTrip(t *testing.T) {
