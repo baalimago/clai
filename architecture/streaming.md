@@ -175,8 +175,8 @@ one-shot query that is never continued pays the 1.25x and reads nothing. Cached 
 `message_start`'s `cache_read_input_tokens` and show as `(N cached)` in the run summary (`-qs`).
 
 A continue or a fork repeats the chat's last request byte for byte up to its newest message, which is what
-lets the cache hit. A fork runs on the profile's model, so the cache hits when the parent ran on it too; the flags that shape the
-request (`-cm`, `-t`, `-lb`) must be repeated to fork a chat run with them. Claude models reached through OpenRouter stay uncached: the generic layer and the
+lets the cache hit. A fork runs on the parent's persisted model and tool selection, so the cache hits when the parent ran
+with them too; the flags that shape the request (`-cm`, `-t`, `-lb`) override them. Claude models reached through OpenRouter stay uncached: the generic layer and the
 `openrouter` vendor have no hook for a top-level body field.
 
 ## Reasoning effort

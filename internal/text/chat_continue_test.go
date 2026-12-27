@@ -24,6 +24,81 @@ func Test_ApplyFlagOverrides_continueChat(t *testing.T) {
 	}
 }
 
+func TestApplyStoredContinuation_reusesProfileAndModel(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		profile     string
+		wantProfile string
+		wantPath    string
+	}{
+		{name: "local name", profile: "worker", wantProfile: "worker"},
+		{name: "remote target", profile: "cchub:clai/worker", wantPath: "cchub:clai/worker"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := pub_models.Chat{Profile: tc.profile, Model: "worker-model"}
+			tf := applyStoredContinuation(internal.NewTextFlags(), stored)
+			if tf.AgentText.Profile.Explicit() || tf.AgentText.ProfilePath.Explicit() {
+				t.Fatal("the stamp must read as a program value, not a caller flag")
+			}
+			conf := Default
+			ApplyFlagOverrides(&conf, tf)
+			applyContinuationModel(&conf, tf, &stored, false)
+			if conf.UseProfile != tc.wantProfile || conf.ProfilePath != tc.wantPath || conf.Model != "worker-model" {
+				t.Fatalf("profile=%q path=%q model=%q", conf.UseProfile, conf.ProfilePath, conf.Model)
+			}
+		})
+	}
+}
+
+func TestApplyStoredContinuation_explicitProfileAndModelWin(t *testing.T) {
+	tf := tfWith(t, func(tf *internal.TextFlags) {
+		mustSet(t, &tf.AgentText.Profile, "override")
+		mustSet(t, &tf.AgentText.ChatModel, "override-model")
+	})
+	conf := Default
+	ApplyFlagOverrides(&conf, tf)
+	stored := pub_models.Chat{Profile: "stored", Model: "stored-model"}
+	tf = applyStoredContinuation(tf, stored)
+	applyContinuationModel(&conf, tf, &stored, true)
+	if conf.UseProfile != "override" || conf.Model != "override-model" {
+		t.Fatalf("profile=%q model=%q", conf.UseProfile, conf.Model)
+	}
+}
+
+func TestApplyContinuationTools_storedOverrideAndLegacy(t *testing.T) {
+	all, off := "*", ""
+	for _, tc := range []struct {
+		name      string
+		stored    *string
+		wantTools bool
+	}{
+		{name: "stored all", stored: &all, wantTools: true},
+		{name: "stored off", stored: &off, wantTools: false},
+		{name: "old chat uses config", stored: nil, wantTools: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conf := Default
+			conf.UseTools = true
+			stored := &pub_models.Chat{Tools: tc.stored}
+			applyContinuationTools(&conf, internal.NewTextFlags(), stored, false)
+			if conf.UseTools != tc.wantTools {
+				t.Fatalf("UseTools=%t, want %t", conf.UseTools, tc.wantTools)
+			}
+		})
+	}
+}
+
+func TestApplyContinuationTools_explicitOverride(t *testing.T) {
+	off := ""
+	tf := tfWith(t, func(tf *internal.TextFlags) { mustSet(t, &tf.AgentText.UseTools, "*") })
+	conf := Default
+	applyContinuationTools(&conf, tf, &pub_models.Chat{Tools: &off}, false)
+	got := effectiveToolSelection(conf)
+	if !conf.UseTools || got != "*" {
+		t.Fatalf("UseTools=%t selection=%q", conf.UseTools, got)
+	}
+}
+
 // A continued chat's InitialChat is that chat: the previous query is not read
 // into it.
 func TestConfigurations_SetupInitialChat_continuedChatSkipsPreviousQuery(t *testing.T) {
@@ -89,6 +164,22 @@ func TestContinueArgs_profilePathReplacesLocalStamp(t *testing.T) {
 	}
 }
 
+// The stamp is not re-emitted as a flag: the run reapplies it itself from the
+// chat it loaded (applyStoredContinuation), so chat continue cannot be told
+// apart from -dre by a -p that only one of them passes. A -p among the flags
+// is the caller's and is passed through.
+func TestContinueArgs_stampIsNotPassedAsAFlag(t *testing.T) {
+	args := continueArgs(chat.ContinueRequest{
+		ChatID: "c1", Prompt: "next", Profile: "stored", Raw: true, Flags: []string{"-p=override"},
+	})
+	if want := []string{"-r", "-p=override", "--", "next"}; !slices.Equal(args, want) {
+		t.Fatalf("args = %q, want %q", args, want)
+	}
+	if got := continueArgs(chat.ContinueRequest{ChatID: "c1", Prompt: "next", Profile: "stored"}); !slices.Equal(got, []string{"--", "next"}) {
+		t.Fatalf("args without flags = %q, want the prompt only", got)
+	}
+}
+
 // The race chat continue had: it bound the directory to the chat, then the
 // run it started read the binding back. A run that ends in the same
 // directory in between binds its own chat, and the prompt went there. The
@@ -106,7 +197,7 @@ func TestContinueSender_continuesTheNamedChatWhateverTheDirectoryBinds(t *testin
 	ctx := procenv.Context(context.Background())
 	convDir := filepath.Join(confDir, "conversations")
 	meeting := func(id, text string) pub_models.Chat {
-		return pub_models.Chat{ID: id, Created: time.Now(), Messages: []pub_models.Message{
+		return pub_models.Chat{ID: id, Created: time.Now(), Model: "mock_test", Messages: []pub_models.Message{
 			{Role: "system", Content: "sys"}, {Role: "user", Content: text}, {Role: "assistant", Content: "who is Speaker A?"},
 		}}
 	}
@@ -126,7 +217,7 @@ func TestContinueSender_continuesTheNamedChatWhateverTheDirectoryBinds(t *testin
 	}}
 	var sendErr error
 	captureStdoutStderrText(t, func() {
-		sendErr = ContinueSender(deps)(ctx, chat.ContinueRequest{ChatID: "first", Prompt: "Ada is Speaker A", Raw: true, Flags: []string{"-cm=mock_test"}})
+		sendErr = ContinueSender(deps)(ctx, chat.ContinueRequest{ChatID: "first", Prompt: "Ada is Speaker A", Raw: true})
 	})
 	if sendErr != nil {
 		t.Fatalf("send: %v", sendErr)
@@ -144,5 +235,8 @@ func TestContinueSender_continuesTheNamedChatWhateverTheDirectoryBinds(t *testin
 	}
 	if len(second.Messages) != 3 {
 		t.Fatalf("the chat the directory binds got the prompt: %v", second.Messages)
+	}
+	if first.Model != "mock_test" {
+		t.Fatalf("continued model = %q, want stored mock_test", first.Model)
 	}
 }

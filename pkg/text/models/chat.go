@@ -21,6 +21,11 @@ type Chat struct {
 	// parent chat ID when Source == "clai" (fork).
 	SourceID string `json:"source_id,omitempty"`
 	Profile  string `json:"profile,omitempty"`
+	// Model and Tools are the effective query shaping reused by an in-place
+	// continuation. A nil Tools is a legacy chat with no stored selection;
+	// a non-nil empty value records that tools were off.
+	Model string  `json:"model,omitempty"`
+	Tools *string `json:"tools,omitempty"`
 	// OriginDir is the canonical working directory the chat was first persisted
 	// from. It is stamped once on first persist and never rewritten, enabling
 	// directory-anchored conversation search. Empty for conversations saved

@@ -22,6 +22,9 @@ type StringFlag struct {
 	val string
 	def string
 	set bool
+	// fromStorage marks a value the program re-established from stored state
+	// (a chat's stamp) rather than one the caller passed or the config set.
+	fromStorage bool
 }
 
 // NewStringFlag returns a string flag whose zero reading is def.
@@ -34,8 +37,23 @@ func (f *StringFlag) String() string { return f.val }
 func (f *StringFlag) Set(v string) error {
 	f.val = v
 	f.set = true
+	f.fromStorage = false
 	return nil
 }
+
+// SetStored re-establishes a value the run recovered from stored state (a
+// chat's profile stamp), not one the caller passed. It reads as the flag's
+// value to every cascade, so the setting it names still applies, but
+// CallerSet is false: a profile the run inferred must not outrank what the
+// caller or the chat explicitly stated.
+func (f *StringFlag) SetStored(v string) {
+	f.val = v
+	f.fromStorage = true
+}
+
+// CallerSet reports whether the value was passed on the command line rather
+// than recovered from stored state by SetStored.
+func (f *StringFlag) CallerSet() bool { return f.set && !f.fromStorage }
 
 // Register binds the flag onto fs under every given name.
 func (f *StringFlag) Register(fs *flag.FlagSet, desc string, names ...string) {

@@ -68,6 +68,11 @@ type Configurations struct {
 	InitialChat pub_models.Chat `json:"-"`
 	UseProfile  string          `json:"-"`
 	ProfilePath string          `json:"-"`
+	// ProfileFromCaller is set when the profile selection came from the
+	// caller's -p/-prp rather than from a chat's stamp or the config, so a
+	// continuation persists it over the chat's existing stamp (explicit flag
+	// > stored chat value).
+	ProfileFromCaller bool `json:"-"`
 	// ProfileFetched is set when ProfilePath came from a remote target.
 	ProfileFetched bool `json:"-"`
 	// ProfileTarget is the remote target ProfilePath was fetched from; a

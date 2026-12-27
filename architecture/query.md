@@ -163,6 +163,22 @@ The query command applies configuration in this order (lowest to highest precede
 4. **Profile overrides** (if `-p`/`-profile` or `-prp`/`-profile-path` is set)
 5. **CLI flags** (e.g., `-cm`, `-r`, `-t`)
 
+For in-place continuation (`-dre` and `chat continue`), the loaded chat's
+optional `model` and `tools` fields sit between profile/config and explicit
+flags. Its profile stamp is reapplied first (local names as `-p`, remote targets
+and absolute paths as `-prp`), so a profile's model and tools are superseded by
+a stored non-empty `model` and a present `tools`; explicit `-cm`/`-t` still win
+over both. The effective model and tool selection are written back to the chat
+after the turn. Chats predating the optional fields (a nil `tools`) keep the
+old profile/config behavior; a present empty `tools` value means tools stay
+off.
+
+The stamp is reapplied by the query run itself, never handed to it as a
+`-p`/`-prp` token (`internal/text/chat_continue.go:continueArgs`), so the two
+paths cannot diverge on whether the profile was the caller's. A `-p`/`-prp` the
+caller typed beside `-cm`/`-t` is the caller's profile: its model and tools
+apply. Typed alone it only changes the profile; the stored model and tools stay.
+
 See `CONFIG.md` for full details.
 
 ## Prompt Assembly

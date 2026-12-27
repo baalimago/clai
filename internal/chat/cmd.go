@@ -99,8 +99,11 @@ Examples:
 				"  clai c c 0 and the next step  # send a prompt to it\n\n"+
 				"A prompt goes to the chat the ID or index names, whatever the directory\n"+
 				"is bound to. The query flags go after continue and before the chat, and\n"+
-				"apply to the run that sends the prompt; a -prp among them wins over the\n"+
-				"profile stamped on the chat. cc:<chatID> names the copy of a chat on\n"+
+				"apply to the run that sends the prompt. The run reapplies the profile\n"+
+				"stamped on the chat itself, as -dre does, so the two paths behave the\n"+
+				"same; a -prp or -p among the flags is the caller's and wins over the\n"+
+				"stamp. A stored model or tool selection is reused unless -cm or -t is\n"+
+				"given. cc:<chatID> names the copy of a chat on\n"+
 				"clai.chat; the cloud copy keeps the ID, a local copy with extra messages\n"+
 				"is kept as a new chat, and a shorter one goes to cloud/trash/.\n"+
 				"-reply-only omits the preview, with or without\n"+
@@ -112,9 +115,10 @@ Examples:
 		"fork|f": chatSub(sources, cf, "fork", "Send a prompt to a copy of an existing chat, leaving the chat as it was",
 			"  clai c f 0 add a test for the empty case\n  clai chat fork -cm gpt-5 my-chat-id try the other approach\n"+
 				"  clai c f cc:<chatID> go another way  # fork the clai.chat copy\n\n"+
-				"The copy carries the whole conversation and runs on the profile's model, as\n"+
-				"chat continue does; repeat the flags that shape the request (-cm, -t, -lb)\n"+
-				"to fork a chat that was run with them.\n"+
+				"The copy carries the whole conversation and its stored shaping (profile,\n"+
+				"model and tool selection), as chat continue does; -p/-prp, -cm and -t\n"+
+				"override them, and the profile/config default applies to an old chat that\n"+
+				"stored none.\n"+
 				"The prompt is required. The query flags go after\n"+
 				"fork and before the chat. cc:<chatID> names the copy of a chat on clai.chat;\n"+
 				"the cloud copy keeps the ID, a local copy with extra messages is kept as\n"+
