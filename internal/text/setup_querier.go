@@ -109,6 +109,54 @@ func setupCmdBanConfig(tConf *Configurations, cmdBan string) {
 	}
 }
 
+// CmdAllowError reports a -cmd-allow entry that cannot lift a local ban.
+type CmdAllowError struct {
+	Entry     string
+	Inherited bool
+}
+
+func (e *CmdAllowError) Error() string {
+	if e.Inherited {
+		return fmt.Sprintf("command allow entry %q matches an inherited command ban; inherited bans cannot be allowed", e.Entry)
+	}
+	return fmt.Sprintf("command allow entry %q does not match a local command ban", e.Entry)
+}
+
+func setupCmdAllowConfig(tConf *Configurations, cmdAllow, inherited string) error {
+	allowEntries := internal.CommaList(cmdAllow)
+	if len(allowEntries) == 0 {
+		return nil
+	}
+
+	local := make(map[string]bool, len(tConf.CmdBan))
+	for _, entry := range tConf.CmdBan {
+		local[strings.TrimSpace(entry)] = true
+	}
+	inheritedEntries := make(map[string]bool)
+	for _, entry := range pkgtools.ParseCmdBanEnv(inherited) {
+		inheritedEntries[strings.TrimSpace(entry)] = true
+	}
+	for _, entry := range allowEntries {
+		if local[entry] {
+			continue
+		}
+		return &CmdAllowError{Entry: entry, Inherited: inheritedEntries[entry]}
+	}
+
+	allowed := make(map[string]bool, len(allowEntries))
+	for _, entry := range allowEntries {
+		allowed[entry] = true
+	}
+	kept := tConf.CmdBan[:0]
+	for _, entry := range tConf.CmdBan {
+		if !allowed[strings.TrimSpace(entry)] {
+			kept = append(kept, entry)
+		}
+	}
+	tConf.CmdBan = kept
+	return nil
+}
+
 // setupInheritedCmdBan appends the bans a parent run handed down in
 // pkgtools.CmdBanEnv, so a nested clai refuses what its parent would.
 func setupInheritedCmdBan(tConf *Configurations, inherited string) {
@@ -192,7 +240,11 @@ func setupTextConfig(ctx context.Context, confDir string, tf internal.TextFlags,
 	setupToolConfig(&tConf, tf.AgentText.UseTools.Value())
 
 	setupCmdBanConfig(&tConf, tf.AgentText.CmdBan.Value())
-	setupInheritedCmdBan(&tConf, os.Getenv(pkgtools.CmdBanEnv))
+	inheritedCmdBan := os.Getenv(pkgtools.CmdBanEnv)
+	if err := setupCmdAllowConfig(&tConf, tf.AgentText.CmdAllow.Value(), inheritedCmdBan); err != nil {
+		return nil, err
+	}
+	setupInheritedCmdBan(&tConf, inheritedCmdBan)
 	if pkgtools.InheritsEphemeral(os.Getenv(pkgtools.EphemeralEnv)) {
 		tConf.Ephemeral = true
 	}

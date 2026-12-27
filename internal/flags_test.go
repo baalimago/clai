@@ -379,7 +379,7 @@ func Test_textFlagsRegistration(t *testing.T) {
 	tf.QueryText.Register(fs)
 	for _, name := range []string{
 		"r", "raw", "re", "reply", "I", "replace", "i",
-		"cm", "chat-model", "t", "tools", "cmd-ban", "lb", "lookback",
+		"cm", "chat-model", "t", "tools", "cmd-ban", "cmd-allow", "lb", "lookback",
 		"mt", "max-tokens", "mtc", "max-tool-calls", "max-tool-calls-after-handover",
 		"g", "glob", "p", "profile", "prp", "profile-path", "n", "non-interactive",
 		"dre", "dir-reply", "s", "skills", "rf", "response-format", "asc", "add-shell-context",
@@ -387,6 +387,26 @@ func Test_textFlagsRegistration(t *testing.T) {
 	} {
 		if fs.Lookup(name) == nil {
 			t.Fatalf("flag %q missing from the text surface", name)
+		}
+	}
+}
+
+func Test_cmdAllowFlag(t *testing.T) {
+	g, _ := parseAgentText(t, "-cmd-allow", "git add,git commit")
+	if got := g.CmdAllow.Value(); got != "git add,git commit" {
+		t.Fatalf("CmdAllow = %q", got)
+	}
+
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	g.Register(fs)
+	f := fs.Lookup("cmd-allow")
+	if f == nil {
+		t.Fatal("cmd-allow flag is not registered")
+	}
+	for _, want := range []string{"local", "this run", "inherited"} {
+		if !strings.Contains(f.Usage, want) {
+			t.Fatalf("cmd-allow usage %q does not contain %q", f.Usage, want)
 		}
 	}
 }
@@ -407,7 +427,7 @@ func Test_chatFlagsRegistration(t *testing.T) {
 	}
 	for _, name := range []string{
 		"cm", "chat-model", "t", "tools", "mt", "max-tokens", "mtc",
-		"max-tool-calls", "max-tool-calls-after-handover", "cmd-ban",
+		"max-tool-calls", "max-tool-calls-after-handover", "cmd-ban", "cmd-allow",
 		"lb", "lookback", "g", "glob", "am", "audio-model", "af",
 		"audio-format", "prp", "profile-path", "re", "reply", "dre",
 	} {
@@ -520,7 +540,7 @@ func Test_ContinueFlags(t *testing.T) {
 	cf.Register(fs)
 	g := NewContinueFlags()
 	g.Register(fs)
-	for _, name := range []string{"r", "n", "p", "cm", "am", "prp", "profile-path", "reply-only", "t", "qs"} {
+	for _, name := range []string{"r", "n", "p", "cm", "am", "prp", "profile-path", "reply-only", "t", "cmd-allow", "qs"} {
 		if fs.Lookup(name) == nil {
 			t.Fatalf("flag %q missing from chat continue", name)
 		}
@@ -530,11 +550,11 @@ func Test_ContinueFlags(t *testing.T) {
 			t.Fatalf("flag %q offered by chat continue", name)
 		}
 	}
-	args := []string{"-r", "-n", "-p", "work", "-reply-only", "-cm", "or:m", "-am", "a b", "-prp", "cchub:a/b#sha256=c", "-qs=false", "id", "go on"}
+	args := []string{"-r", "-n", "-p", "work", "-reply-only", "-cm", "or:m", "-am", "a b", "-prp", "cchub:a/b#sha256=c", "-cmd-allow", "git commit", "-qs=false", "id", "go on"}
 	if err := fs.Parse(args); err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	want := []string{"-am=a b", "-cm=or:m", "-prp=cchub:a/b#sha256=c", "-qs=false", "-reply-only=true"}
+	want := []string{"-am=a b", "-cm=or:m", "-cmd-allow=git commit", "-prp=cchub:a/b#sha256=c", "-qs=false", "-reply-only=true"}
 	if got := g.Tokens(fs); !slices.Equal(got, want) {
 		t.Fatalf("Tokens = %q, want %q", got, want)
 	}

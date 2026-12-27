@@ -331,6 +331,7 @@ type AgentTextFlags struct {
 	ChatModel                 StringFlag
 	UseTools                  StringFlag
 	CmdBan                    StringFlag
+	CmdAllow                  StringFlag
 	UseLookback               BoolFlag
 	MaxTokens                 IntFlag
 	MaxToolCalls              IntFlag
@@ -346,6 +347,7 @@ func (g *AgentTextFlags) Register(fs *flag.FlagSet) {
 	g.ChatModel.Register(fs, "Set the chat model to use, or a model-aliases verb such as 'strong'.", "cm", "chat-model")
 	g.UseTools.Register(fs, "Enable tools. Use '*' for all tools or comma-separated list for specific tools.", "t", "tools")
 	g.CmdBan.Register(fs, "Append comma-separated command ban entries for this run (e.g. 'rm,sudo'). Commands matching a ban are refused before they spawn.", "cmd-ban")
+	g.CmdAllow.Register(fs, "Lift comma-separated local command ban entries for this run; inherited bans cannot be lifted.", "cmd-allow")
 	g.UseLookback.Register(fs, "Enable conversation lookback (recent-conversations memory + search/inspect/read tools).", "lb", "lookback")
 	g.MaxTokens.Register(fs, "Set the max context tokens for this run. 0 = unlimited. Overrides stoploss.max-tokens in textConfig.json.", "mt", "max-tokens")
 	g.MaxToolCalls.Register(fs, "Set the max tool calls for this run. 0 = unlimited. Overrides max-tool-calls in textConfig.json.", "mtc", "max-tool-calls")

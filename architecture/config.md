@@ -325,18 +325,23 @@ Notable rules:
 
 The freetext command tools (`cmd`, `async_cmd`; legacy aliases
 `freetext_command`, `async_cmd_run`) can be restricted with a command ban
-list. The effective list is purely additive (D5): no source removes another
-source's bans.
+list.
 
 - `textConfig.json`: `"cmd-ban": ["rm", "git commit"]`
 - profiles: `"cmd-ban": ["git commit"]` — merges onto the file base only
   when explicitly set; an omitted or explicitly empty list contributes
   nothing
 - CLI: `-cmd-ban=rm,git commit` — appends, comma-separated
+- CLI: `-cmd-allow=git add,git commit` — for this run only, removes exact
+  matching entries from the local list formed by the file, profile, and
+  `-cmd-ban`; unknown entries are errors
 - agent API: `WithCmdBanList(...)` (see `pkg/agent`)
 - inherited: `CLAI_CMD_BAN`, one entry per line, which `cmd` and
   `async_cmd` set on every command they spawn under a policy, so a nested
   clai keeps its parent's bans
+
+`-cmd-allow` is applied before inherited bans are appended. It never removes
+an inherited ban; trying to allow one is an error.
 
 A command matching any entry is refused before it spawns; the refusal names
 the matched entry and does not abort the run. The effective list is per
