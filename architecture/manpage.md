@@ -28,7 +28,7 @@ and the first run warns.
    `bin`. man-db searches `<dir>/../share/man` for every PATH entry (verified on 2.13.1;
    macOS's FreeBSD-derived man does the same for entries ending in `/bin`), so `man clai`
    works with no setup. The PATH entry, not the resolved executable, is used, so symlinked
-   installs (Homebrew, nix profiles) map to the prefix man searches.
+   installs (Homebrew) map to the prefix man searches.
 2. Otherwise `$XDG_DATA_HOME/man/man1`, else `$HOME/.local/share/man/man1`, each used only when
    absolute; when neither is, the install fails. man searches this target only when
    `~/.local/bin` is on PATH or the directory is on MANPATH.
@@ -49,7 +49,7 @@ temp file.
 - The command, the first positional or the word after a leading `--`, is not `__complete`,
   `completion`, `help` or `man`, and no `-h`/`-help`/`--help` comes before `--`.
 - The version is a release, `vMAJOR.MINOR.PATCH` (`version.IsRelease`). Dev builds, pseudo
-  versions, `+dirty` and the flake's `unstable-*` never install.
+  versions, `+dirty` and `unstable-*` never install.
 
 `ManInstaller.Ensure` then reads the version from the installed page's `.TH` footer
 (`"clai <v>"`), without rendering, and writes only when that version is older than this
@@ -78,7 +78,6 @@ install` and `CLAI_MANPAGE=off`; it never changes the exit status.
 
 - `setup.sh` runs `clai man install <prefix>/share/man` with the binary it installed; a
   failure prints `skipped: <first stderr line>` and the install still succeeds.
-- `flake.nix` `postInstall` runs `clai man > clai.1; installManPage clai.1`.
 
 ## Key files
 

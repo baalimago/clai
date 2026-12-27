@@ -175,6 +175,7 @@ clai -add-shell-context git -query-summary query "Summarize the current repo sta
 ```
 
 - Shell contexts live in `<clai-config>/shellContexts/<name>.json`.
+- See [`default.json`](./examples/shellContexts/default.json) for a complete example.
 - The selected context runs shell commands, renders a template, and appends the result to your final query prompt.
 - Use this when you want runtime context like cwd, branch name, or git status included automatically.
 
