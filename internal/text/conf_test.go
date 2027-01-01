@@ -268,15 +268,17 @@ func Test_setupSystemPrompt_ConcatenatesDescriptors(t *testing.T) {
 	if msg.Role != "system" {
 		t.Errorf("role = %q, want system", msg.Role)
 	}
-	for _, want := range []string{"base prompt", "skills available", "lookback available"} {
-		if !strings.Contains(msg.Content, want) {
-			t.Errorf("system prompt missing %q; got: %q", want, msg.Content)
-		}
+	if want := "base prompt\n\nskills available\n\nlookback available"; msg.Content != want {
+		t.Errorf("system prompt = %q, want %q", msg.Content, want)
 	}
 }
 
 func Test_setupSystemPrompt_BlankDescriptorsAddNothing(t *testing.T) {
-	c := &Configurations{SystemPrompt: "base prompt", SkillsDescriptor: "  "}
+	c := &Configurations{
+		SystemPrompt:       "base prompt",
+		SkillsDescriptor:   "  ",
+		LookbackDescriptor: " ",
+	}
 	c.setupSystemPrompt()
 	if got := c.InitialChat.Messages[0].Content; got != "base prompt" {
 		t.Errorf("system prompt = %q, want bare base prompt", got)

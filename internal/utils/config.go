@@ -65,6 +65,11 @@ type shellContextDefaultFile struct {
 	Vars          map[string]string `json:"vars"`
 }
 
+// ShellContextProfilesVar is the default shell context var that runs
+// `clai profiles`. A run that offers a command tool keeps it; any other run
+// skips the var (internal/text/conf.go).
+const ShellContextProfilesVar = "profiles"
+
 func CreateConfigDir(configPath string) error {
 	for _, d := range requiredConfigDirs {
 		err := ensureDirExists(configPath, d)
@@ -108,21 +113,24 @@ user: {{.user}}
 {{end}}{{if .docker_context}}docker context: {{.docker_context}}
 {{end}}{{if .tmux_session}}tmux session: {{.tmux_session}}
 {{end}}{{if .ssh_connection}}ssh: {{.ssh_connection}}
+{{end}}{{if .profiles}}profiles:
+{{.profiles}}
 {{end}}`,
 			Vars: map[string]string{
-				"cwd":              "pwd",
-				"date":             "date '+%Y-%m-%d %H:%M:%S %Z'",
-				"user":             "id -un",
-				"hostname":         "(hostname 2>/dev/null || uname -n 2>/dev/null) | head -n 1",
-				"shell":            `printf "%s" "${SHELL##*/}"`,
-				"python_venv":      `if [ -n "$VIRTUAL_ENV" ]; then basename "$VIRTUAL_ENV"; elif [ -n "$CONDA_DEFAULT_ENV" ]; then printf "%s" "$CONDA_DEFAULT_ENV"; fi`,
-				"k8s_context":      "kubectl config current-context 2>/dev/null",
-				"go_version":       "go version 2>/dev/null | awk '{print $3}'",
-				"git_branch":       "git branch --show-current 2>/dev/null",
-				"git_status_short": "git status --short 2>/dev/null | wc -l | tr -d ' ' | awk '{if ($1 != 0) print $1 \" changes\"}'",
-				"docker_context":   "docker context show 2>/dev/null",
-				"tmux_session":     `if [ -n "$TMUX" ]; then tmux display-message -p '#S' 2>/dev/null; fi`,
-				"ssh_connection":   `printf "%s" "$SSH_CONNECTION"`,
+				"cwd":                   "pwd",
+				"date":                  "date '+%Y-%m-%d %H:%M:%S %Z'",
+				"user":                  "id -un",
+				"hostname":              "(hostname 2>/dev/null || uname -n 2>/dev/null) | head -n 1",
+				"shell":                 `printf "%s" "${SHELL##*/}"`,
+				"python_venv":           `if [ -n "$VIRTUAL_ENV" ]; then basename "$VIRTUAL_ENV"; elif [ -n "$CONDA_DEFAULT_ENV" ]; then printf "%s" "$CONDA_DEFAULT_ENV"; fi`,
+				"k8s_context":           "kubectl config current-context 2>/dev/null",
+				"go_version":            "go version 2>/dev/null | awk '{print $3}'",
+				"git_branch":            "git branch --show-current 2>/dev/null",
+				"git_status_short":      "git status --short 2>/dev/null | wc -l | tr -d ' ' | awk '{if ($1 != 0) print $1 \" changes\"}'",
+				"docker_context":        "docker context show 2>/dev/null",
+				"tmux_session":          `if [ -n "$TMUX" ]; then tmux display-message -p '#S' 2>/dev/null; fi`,
+				"ssh_connection":        `printf "%s" "$SSH_CONNECTION"`,
+				ShellContextProfilesVar: "clai profiles 2>/dev/null || true",
 			},
 		},
 	}

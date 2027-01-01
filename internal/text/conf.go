@@ -270,11 +270,14 @@ func (c Configurations) UsingProfile() bool {
 
 // Profile which allows for specialized ai configurations for specific tasks
 type Profile struct {
-	Name      string   `json:"name"`
-	Model     string   `json:"model"`
-	UseTools  bool     `json:"use_tools"`
-	UseSkills *bool    `json:"use_skills,omitempty"`
-	Tools     []string `json:"tools"`
+	// Description is the profile's "description": a read schema member, never
+	// the run's system prompt. (I6)
+	Description string   `json:"description,omitempty"`
+	Name        string   `json:"name"`
+	Model       string   `json:"model"`
+	UseTools    bool     `json:"use_tools"`
+	UseSkills   *bool    `json:"use_skills,omitempty"`
+	Tools       []string `json:"tools"`
 	// Skills are skill targets (cchub:, gh:, https://) fetched and trusted
 	// with the profile; naming any turns skills on unless use_skills is false.
 	Skills []string `json:"skills,omitempty"`
@@ -360,7 +363,11 @@ func (c *Configurations) setupSystemPrompt() {
 		systemPrompt += "\n\n" + c.LookbackDescriptor
 	}
 	if strings.TrimSpace(c.ShellContext) != "" {
-		promptWithCtx, err := AppendShellContextIfConfigured(c.diagContext(), c.ConfigDir, c.ShellContext, systemPrompt, ShellContextRenderer{})
+		renderer := ShellContextRenderer{}
+		if !c.commandsOffered() {
+			renderer.SkipVars = []string{utils.ShellContextProfilesVar}
+		}
+		promptWithCtx, err := AppendShellContextIfConfigured(c.diagContext(), c.ConfigDir, c.ShellContext, systemPrompt, renderer)
 		if err != nil {
 			runenv.Warnf(c.diagContext(), runenv.SubsystemTextQuerier, "failed to append shell context to system prompt: %v\n", err)
 		} else {

@@ -172,6 +172,85 @@ func TestShellContext_DefaultTemplate_separates_conditional_fields_with_single_l
 	}
 }
 
+func TestShellContextRenderer_SkipVarsLeavesTheVarOut(t *testing.T) {
+	def := ShellContextDefinition{
+		Shell:    "/bin/sh",
+		Template: "{{if .profiles}}profiles: {{.profiles}}\n{{end}}rest: {{.rest}}",
+		Vars: map[string]string{
+			"profiles": "clai profiles",
+			"rest":     "printf rest",
+		},
+	}
+	var ran []string
+	r := ShellContextRenderer{
+		SkipVars: []string{"profiles"},
+		RunVar: func(_ context.Context, _, cmd string, _ time.Duration) (string, error) {
+			ran = append(ran, cmd)
+			return "ran:" + cmd, nil
+		},
+	}
+
+	got, err := r.Render(context.Background(), "default", def)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if want := "rest: ran:printf rest"; got != want {
+		t.Fatalf("Render = %q, want %q", got, want)
+	}
+	if len(ran) != 1 || ran[0] != "printf rest" {
+		t.Fatalf("ran = %v, want only the rest var", ran)
+	}
+}
+
+func Test_setupSystemPrompt_profilesVarNeedsCommandTool(t *testing.T) {
+	confDir := t.TempDir()
+	if err := os.MkdirAll(confDir+"/shellContexts", 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	const def = `{
+  "shell": "/bin/sh",
+  "timeout_ms": 1000,
+  "timed_out_value": "<timed out>",
+  "error_value": "<error>",
+  "template": "{{if .profiles}}profiles: {{.profiles}}{{end}}",
+  "vars": {"profiles": "printf 'profile a: name=orchestrate'"}
+}`
+	if err := os.WriteFile(confDir+"/shellContexts/ctx.json", []byte(def), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		useTools bool
+		globs    []string
+		want     bool
+	}{
+		{name: "tools off", useTools: false},
+		{name: "tools without a command tool", useTools: true, globs: []string{"ls", "date"}},
+		{name: "cmd selected", useTools: true, globs: []string{"cmd"}, want: true},
+		{name: "async_cmd selected", useTools: true, globs: []string{"async_cmd"}, want: true},
+		{name: "command tool glob", useTools: true, globs: []string{"*cmd*"}, want: true},
+		{name: "all tools", useTools: true, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Configurations{
+				SystemPrompt:       "base",
+				ConfigDir:          confDir,
+				ShellContext:       "ctx",
+				UseTools:           tc.useTools,
+				RequestedToolGlobs: tc.globs,
+			}
+			c.setupSystemPrompt()
+
+			got := c.InitialChat.Messages[0].Content
+			has := strings.Contains(got, "profile a: name=orchestrate")
+			if has != tc.want {
+				t.Fatalf("profiles in prompt = %t, want %t:\n%s", has, tc.want, got)
+			}
+		})
+	}
+}
+
 func loadDefaultShellContextDefinitionForTest(t *testing.T) (ShellContextDefinition, error) {
 	t.Helper()
 	configDir := t.TempDir()
@@ -183,7 +262,7 @@ func loadDefaultShellContextDefinitionForTest(t *testing.T) (ShellContextDefinit
 	  "timeout_ms": 250,
 	  "timed_out_value": "",
 	  "error_value": "",
-	  "template": "cwd: {{.cwd}}\ndate: {{.date}}\nuser: {{.user}}\n{{if .hostname}}hostname: {{.hostname}}\n{{end}}{{if .shell}}shell: {{.shell}}\n{{end}}{{if .python_venv}}python env: {{.python_venv}}\n{{end}}{{if .k8s_context}}k8s context: {{.k8s_context}}\n{{end}}{{if .go_version}}go version: {{.go_version}}\n{{end}}{{if .git_branch}}git branch: {{.git_branch}}\n{{end}}{{if .git_status_short}}git dirty: {{.git_status_short}}\n{{end}}{{if .docker_context}}docker context: {{.docker_context}}\n{{end}}{{if .tmux_session}}tmux session: {{.tmux_session}}\n{{end}}{{if .ssh_connection}}ssh: {{.ssh_connection}}{{end}}",
+	  "template": "cwd: {{.cwd}}\ndate: {{.date}}\nuser: {{.user}}\n{{if .hostname}}hostname: {{.hostname}}\n{{end}}{{if .shell}}shell: {{.shell}}\n{{end}}{{if .python_venv}}python env: {{.python_venv}}\n{{end}}{{if .k8s_context}}k8s context: {{.k8s_context}}\n{{end}}{{if .go_version}}go version: {{.go_version}}\n{{end}}{{if .git_branch}}git branch: {{.git_branch}}\n{{end}}{{if .git_status_short}}git dirty: {{.git_status_short}}\n{{end}}{{if .docker_context}}docker context: {{.docker_context}}\n{{end}}{{if .tmux_session}}tmux session: {{.tmux_session}}\n{{end}}{{if .ssh_connection}}ssh: {{.ssh_connection}}\n{{end}}{{if .profiles}}profiles:\n{{.profiles}}\n{{end}}",
 	  "vars": {
 	    "cwd": "pwd",
 	    "date": "date '+%Y-%m-%d %H:%M:%S %Z'",
@@ -197,7 +276,8 @@ func loadDefaultShellContextDefinitionForTest(t *testing.T) (ShellContextDefinit
 	    "git_status_short": "git status --short 2>/dev/null | wc -l | tr -d ' ' | awk '{if ($1 != 0) print $1 \" changes\"}'",
 	    "docker_context": "docker context show 2>/dev/null",
 	    "tmux_session": "if [ -n \"$TMUX\" ]; then tmux display-message -p '#S' 2>/dev/null; fi",
-	    "ssh_connection": "printf \"%s\" \"$SSH_CONNECTION\""
+	    "ssh_connection": "printf \"%s\" \"$SSH_CONNECTION\"",
+	    "profiles": "clai profiles"
 	  }
 	}`), 0o644); err != nil {
 		return ShellContextDefinition{}, err

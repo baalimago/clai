@@ -28,7 +28,7 @@
         "target": { "type": "string" }
       }
     },
-    "description": { "type": "string", "x-clai": "unread" },
+    "description": { "type": "string" },
     "$schema": { "type": "string", "x-clai": "unread" }
   },
   "$defs": {

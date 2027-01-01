@@ -15,4 +15,10 @@ import (
 // harness holds this binary's CLI collaborators; TestMain refuses the paid ones.
 var harness = e2etest.NewHarness()
 
-func TestMain(m *testing.M) { e2etest.MainHarness(m, harness, testenv.Setup{}) }
+func TestMain(m *testing.M) {
+	// Every executable-backed tool the starter profiles name, so validating
+	// examples/profiles passes on a runner without those programs on PATH.
+	e2etest.MainHarness(m, harness, testenv.FakeBinsSetup(
+		"cat", "date", "ffmpeg", "file", "find", "git", "go", "ls", "pwd", "rg", "sh", "tree",
+	))
+}

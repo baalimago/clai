@@ -63,11 +63,11 @@ A worker's run saves its conversation, so a second prompt continues that chat wi
    Await the worker and read its logs before the follow-up: its chat binds the directory only when the run finishes, so start one turn at a time and await each turn before the next.
 2. Send the follow-up to the same `cwd` with `-dre`:
    `["-ro", "-summarize=false", "-cm", "<model>", "-t", "<tool,tool,...>", "-dre", "q", "<follow-up>"]`.
-   Repeat every flag that shaped the first turn (`-cm`, `-t`, `-summarize=false`, and `-p` or `-prp` for a profile worker). `-dre` does not reuse the flags or the profile of the first turn: it applies only the flags of the current call.
+   `-dre` recovers the stored profile, model, and tools from the bound chat; repeat a flag (`-cm`, `-t`, `-p`, `-prp`) only to override them deliberately. Keep the reply-shape flags (`-ro` or `-json`, and `-summarize=false`) as the current call needs them.
 3. Keep the worker's directory for that worker alone, and keep it until the last follow-up. Any other persisted `clai` query in the same directory moves the `-dre` binding to that chat. Never use `-dre` in your own working directory for a worker, and never use `-re`, which continues your own previous query.
 4. The worker's `cwd` is only a chat handle, not the place it works. It starts outside the repository: give absolute paths in the brief, and pass the repository path to the `git` tool's `dir` argument.
 
-When two chats must share a directory, use the chat id instead. Start the worker with `-json` instead of `-ro`, in the shared directory. Its stdout is JSON Lines: take the `id` from the `chat` record, and the answer from the `text` field of the last `reply` record (a worker with tools emits one `reply` per assistant message; ignore `reply_delta` records). Send the follow-up, with the same `cwd`, as `["-json", "chat", "continue", "-summarize=false", "-cm", "<model>", "-t", "<tool,tool,...>", "<id>", "<follow-up>"]`. `chat continue` applies the profile stored on the chat; repeat the other flags.
+When two chats must share a directory, use the chat id instead. Start the worker with `-json` instead of `-ro`, in the shared directory. Its stdout is JSON Lines: take the `id` from the `chat` record, and the answer from the `text` field of the last `reply` record (a worker with tools emits one `reply` per assistant message; ignore `reply_delta` records). Send the follow-up, with the same `cwd`, as `["-json", "chat", "continue", "-summarize=false", "-cm", "<model>", "-t", "<tool,tool,...>", "<id>", "<follow-up>"]`. `chat continue` recovers the stored profile, model, and tools; repeat flags only to override them.
 
 ## cmd-ban
 

@@ -194,6 +194,60 @@ func Test_e2e_raw_run_does_not_migrate_profiles(t *testing.T) {
 	}
 }
 
+// Test_e2e_query_seeds_premade_profiles_once proves the united migration
+// installs the shipped role profiles on a new config dir and records them in
+// premade_profiles.json, so a profile the user deletes stays deleted.
+func Test_e2e_query_seeds_premade_profiles_once(t *testing.T) {
+	confDir := e2etest.SetupMainTestConfigDir(t)
+	stdout, stderr, status := harness.RunOneStreams(t, confDir, "-cm test q hello")
+	if status != 0 {
+		t.Fatalf("expected zero status, got %d. stdout=%q stderr=%q", status, stdout, stderr)
+	}
+	names := []string{"fix", "orchestrate", "plan", "review", "validate", "work"}
+	for _, name := range names {
+		if _, err := os.Stat(filepath.Join(confDir, "profiles", name+".json")); err != nil {
+			t.Fatalf("premade profile %q was not seeded: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(confDir, "premade_profiles.json")); err != nil {
+		t.Fatalf("seed marker: %v", err)
+	}
+	deleted := filepath.Join(confDir, "profiles", "plan.json")
+	if err := os.Remove(deleted); err != nil {
+		t.Fatalf("Remove(plan.json): %v", err)
+	}
+	stdout, stderr, status = harness.RunOneStreams(t, confDir, "-cm test q hello")
+	if status != 0 {
+		t.Fatalf("second run: status %d stdout=%q stderr=%q", status, stdout, stderr)
+	}
+	if _, err := os.Stat(deleted); !os.IsNotExist(err) {
+		t.Fatalf("deleted plan.json stat = %v, want it to stay deleted", err)
+	}
+}
+
+// Test_e2e_corrupt_premade_marker_warns_and_runs proves a corrupt
+// premade_profiles.json warns and the query still runs; nothing seeded.
+func Test_e2e_corrupt_premade_marker_warns_and_runs(t *testing.T) {
+	confDir := e2etest.SetupMainTestConfigDir(t)
+	marker := filepath.Join(confDir, "premade_profiles.json")
+	if err := os.MkdirAll(confDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll(%q): %v", confDir, err)
+	}
+	if err := os.WriteFile(marker, []byte("{not-json"), 0o644); err != nil {
+		t.Fatalf("WriteFile(%q): %v", marker, err)
+	}
+	stdout, stderr, status := harness.RunOneStreams(t, confDir, "-cm test q hello")
+	if status != 0 {
+		t.Fatalf("status = %d, want 0. stdout=%q stderr=%q", status, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "failed to seed premade profiles") {
+		t.Fatalf("stderr %q lacks the seed warning", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(confDir, "profiles", "plan.json")); !os.IsNotExist(err) {
+		t.Fatalf("plan.json stat = %v, want nothing seeded on corrupt marker", err)
+	}
+}
+
 // Test_e2e_query_migrates_profiles_skips_broken_and_non_json_files pins the
 // broken-profile policy: a malformed profile warns and is skipped (same policy
 // as the mode configs), non-JSON files are never touched, and one broken file
