@@ -49,6 +49,33 @@ func Test_e2e_profile_validate_valid(t *testing.T) {
 	}
 }
 
+// Test_e2e_examples_profiles_validate proves every shipped starter agent in
+// examples/profiles is a valid profile under the file-route checker, so a
+// malformed profile cannot ship (examples/profiles/README.md).
+func Test_e2e_examples_profiles_validate(t *testing.T) {
+	_ = e2etest.SetupMainTestConfigDir(t)
+	dir := filepath.Join(e2etest.ModuleRoot(t), "examples", "profiles")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir(%q): %v", dir, err)
+	}
+	checked := 0
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
+			continue
+		}
+		checked++
+		path := filepath.Join(dir, entry.Name())
+		status, stdout, stderr := runRemote(t, "profiles validate "+path)
+		if status != 0 || stdout != "" {
+			t.Errorf("%s: status %d stdout %q stderr %q, want no finding and 0", entry.Name(), status, stdout, stderr)
+		}
+	}
+	if checked == 0 {
+		t.Fatalf("no profiles found in %q", dir)
+	}
+}
+
 func Test_e2e_profile_validate_near_miss(t *testing.T) {
 	confDir := e2etest.SetupMainTestConfigDir(t)
 	path := writeProfileBody(t, `{"model":"test","prompt":"You are a bot.","promt":"x"}`)

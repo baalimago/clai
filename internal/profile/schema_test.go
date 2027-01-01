@@ -28,7 +28,7 @@ type document map[string]any
 
 func TestSchemaPropertiesMatchProfile(t *testing.T) {
 	d := parseDocument(t)
-	d.checkStruct(t, d, reflect.TypeFor[text.Profile](), "profile", "$schema", "description")
+	d.checkStruct(t, d, reflect.TypeFor[text.Profile](), "profile", "$schema")
 	if got, want := slices.Sorted(maps.Keys(asObject(t, d["$defs"], "$defs"))), []string{"audio", "server"}; !slices.Equal(got, want) {
 		t.Fatalf("$defs = %v, want %v", got, want)
 	}
@@ -74,7 +74,7 @@ func TestUnreadKeys(t *testing.T) {
 		unread = append(unread, name)
 	}
 	slices.Sort(unread)
-	if want := []string{"$schema", "description"}; !slices.Equal(unread, want) {
+	if want := []string{"$schema"}; !slices.Equal(unread, want) {
 		t.Fatalf("unread members = %v, want %v", unread, want)
 	}
 	read := goJSONKeys(reflect.TypeFor[text.Profile]())

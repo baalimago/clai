@@ -81,6 +81,8 @@ func TestCreateConfigDir(t *testing.T) {
 		`"git_branch":`,
 		`"docker_context":`,
 		`"hostname":`,
+		`{{if .profiles}}profiles:`,
+		`"profiles": "clai profiles`,
 	} {
 		if !strings.Contains(gotShellContext, wantFragment) {
 			t.Fatalf("default shell context missing fragment %q in:\n%s", wantFragment, gotShellContext)

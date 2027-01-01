@@ -52,6 +52,52 @@ repositories the agent works on is enough: contents and pull requests read
 and write for cloud-medic, issues and pull requests read for
 project-planner.
 
+## Worklog agents
+
+The worklog system is a graph with no interpreter. The nodes are markdown
+files: `<worklog>/README.md` is the root and each phase file is a node. Edges
+are phase numbers and `Consumes` references. The roles are these premade
+profiles (`orchestrate`, `plan`, `validate`, `work`, `review`, `fix`), and a
+role calls the next one by profile name. All state lives in the files as the
+source of truth (status board, Findings table, session journal,
+Implementation notes): every README write holds the README lock and each
+phase file has one worker owner at a time, so git or slivingdoc can sync them
+and nothing needs a fold. The orchestrator prompt holds the graph convention;
+the other profiles are the workers it spawns, one clai process each.
+`orchestrate` names the
+[clai-subagents](../skills/clai-subagents/SKILL.md) skill in `"skills"` and
+loads it before spawning workers. Each profile prompt names its Hub address
+(`cchub:clai/<name>`), where the latest version of that profile lives.
+
+| Agent | What it does | Run | Needs |
+| --- | --- | --- | --- |
+| [orchestrate](./orchestrate.json) | Drives a whole worklog from a signed README to a user-accepted implementation by spawning one worker profile per step (planner, checker, executor, reviewer, fixer) | `clai -p orchestrate query "<worklog dir>"` | the five worker profiles below |
+| [plan](./plan.json) | Designs and writes the worklog: README flows, facts, scope, validation policy and one phase file per interface; edits worklog markdown files only | `clai -p plan query "<worklog dir>"` | nothing extra |
+| [validate](./validate.json) | Runs the ten structural and design checks, files `V` findings and prints `Ready` or `Not ready` | `clai -p validate query "<worklog dir>"` | nothing extra |
+| [work](./work.json) | Executes one eligible phase, bracketed by full gate runs that stop the line on any failure, and records the result | `clai -p work query "<worklog dir> phase N"` | the project's own toolchain and gates |
+| [review](./review.json) | Audits a complete phase or the root against its signed-off interface, runs all gates twice, files `R` findings and prints a verdict | `clai -p review query "<worklog dir> node N"` | the project's own toolchain and gates |
+| [fix](./fix.json) | Closes open or regressed findings: validation findings in the documents, review findings in the code, or quality andons | `clai -p fix query "<worklog dir> <ids>"` | the project's own toolchain and gates |
+
+clai ships these six profiles as premade local profiles: a new installation
+writes them to `<config-dir>/profiles/`, and a one-time upgrade adds any that
+are missing. A profile you delete stays deleted. Run the orchestrator
+directly:
+
+```sh
+clai -p orchestrate query "/path/to/worklog"
+```
+
+To reinstall a deleted profile, copy its JSON from `examples/profiles/` into
+`$(clai confdir)/profiles/`, or install it from the Hub
+(`clai profiles install cchub:clai/<name> <name>`) once it is published.
+
+Each profile names a model alias (`strong` or `cheap`), so the same files run
+on every machine's alias table.
+
+All six profiles use `cmd` for `flock` and document commands, and select
+`rg`, `git`, `cat`, `find`, `ls` and `date` tools; those executables and
+`flock` must be on PATH.
+
 ## More examples
 
 [cody](./cody.json), [gopher](./gopher.json) and [ops](./ops.json) are

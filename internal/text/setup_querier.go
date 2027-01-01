@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/baalimago/clai/internal/display"
@@ -459,6 +460,33 @@ func effectiveToolSelection(conf Configurations) string {
 		return "*"
 	}
 	return strings.Join(conf.RequestedToolGlobs, ",")
+}
+
+// commandsOffered reports whether this run's tool selection reaches a command
+// tool: the model can start `clai -p <profile> q` only through cmd or
+// async_cmd. It mirrors setupTooling's selection.
+func (c Configurations) commandsOffered() bool {
+	if !c.UseTools {
+		return false
+	}
+	if len(c.RequestedToolGlobs) == 0 && len(c.Tools) == 0 {
+		return true
+	}
+	if slices.ContainsFunc(c.RequestedToolGlobs, selectsCommandTool) {
+		return true
+	}
+	return slices.ContainsFunc(c.Tools, func(t textmodels.LLMTool) bool {
+		return selectsCommandTool(t.Specification().Name)
+	})
+}
+
+// selectsCommandTool matches a tool selection entry against the command tools
+// and their legacy aliases.
+func selectsCommandTool(entry string) bool {
+	entry = strings.TrimSpace(entry)
+	return slices.ContainsFunc([]string{"cmd", "async_cmd", "freetext_command", "async_cmd_run"}, func(name string) bool {
+		return tools.WildcardMatch(entry, name)
+	})
 }
 
 // lookbackInjectCount is how many of the newest history entries the passive

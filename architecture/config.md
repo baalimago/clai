@@ -89,6 +89,15 @@ three files before mode dispatch, so every command sees the current schema
 The per-mode loads inside `internal.setupTextQuerierWithConf` / the command adapters
 remain, but are idempotent after the united migration.
 
+The united migration also seeds the premade role profiles (`orchestrate`,
+`plan`, `validate`, `work`, `review`, `fix`) from the embedded copies in
+`examples/profiles` into `<config>/profiles/`. `seedPremadeProfiles` records
+every offered name in `<config>/premade_profiles.json`: an existing profile is
+never overwritten, a name already in the marker is skipped even when its file
+was deleted, and read-only (`-r`) runs skip seeding. The marker is written
+after the profile files, so a failed write retries on the next run; it is
+local and never synced.
+
 `LoadConfigFromFile` is responsible for:
 
 - creating the file from defaults if it doesn’t exist

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
@@ -73,6 +74,8 @@ func LoadShellContextDefinition(configDir, name string) (ShellContextDefinition,
 type ShellContextRenderer struct {
 	RunVar func(ctx context.Context, shell, cmd string, timeout time.Duration) (string, error)
 	Warnf  func(format string, args ...any)
+	// SkipVars names definition vars that stay empty: they are not run.
+	SkipVars []string
 }
 
 func (r ShellContextRenderer) Render(ctx context.Context, ctxName string, def ShellContextDefinition) (string, error) {
@@ -85,6 +88,9 @@ func (r ShellContextRenderer) Render(ctx context.Context, ctxName string, def Sh
 
 	data := make(map[string]string, len(def.Vars))
 	for name, cmd := range def.Vars {
+		if slices.Contains(r.SkipVars, name) {
+			continue
+		}
 		val, err := runner(ctx, def.Shell, cmd, time.Duration(def.TimeoutMS)*time.Millisecond)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {

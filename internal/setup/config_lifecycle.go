@@ -87,6 +87,12 @@ func migrateConfigs(ctx context.Context, claiConfDir string, deferAnnouncements 
 		announceUpgrade("audioConfig.json", added)
 	}
 
+	if !utils.ReadonlyConfig && !utils.NoCreateConfig {
+		if err := seedPremadeProfiles(ctx, claiConfDir); err != nil {
+			runenv.Warnf(ctx, runenv.SubsystemConfig, "failed to seed premade profiles: %v\n", err)
+		}
+	}
+
 	// Profiles are upgraded the same way: every profiles/*.json is migrated
 	// against DefaultProfile, so all profiles carry the current schema even
 	// when never selected via -p/-profile-path. Broken profiles downgrade to
